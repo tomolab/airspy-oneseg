@@ -96,7 +96,7 @@ python3 oneseg_record.py --source rtlsdr --ch 27 --seconds 60 -o ch27.ts
 - Gain is automatic. A value in dB can be given, for example `--rtl-gain 30`
 - The crystal error is measured from the broadcast at start-up and corrected automatically. It can also be set with `--ppm`
 
-**This has not been tested with real hardware yet**, only with computed signals and with a broadcast captured by an Airspy and converted to 8 bits.
+**This has not been tested with real hardware yet**, only with computed signals and with a broadcast captured by an Airspy and converted to 8 bits. Reports of success or failure in Issues are welcome.
 
 On Linux, the kernel's TV driver (dvb_usb_rtl28xxu) may claim the RTL-SDR first, so that it cannot be opened. In that case, disable the driver as described in the librtlsdr documentation.
 
