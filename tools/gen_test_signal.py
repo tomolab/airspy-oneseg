@@ -150,6 +150,8 @@ def main():
     ap.add_argument("--echo-us", type=float, default=8.0, help="その遅れ [μs]")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--raw", action="store_true", help="Airspy と同じ実数 int16(6 Msps)で書く(--raw-file 用)")
+    ap.add_argument("--u8", action="store_true", help="RTL-SDR と同じ複素 uint8 で書く(--u8-file 用)")
+    ap.add_argument("--ppm", type=float, default=0.0, help="受信機の水晶のずれ [ppm](557MHz での周波数ずれも加える)")
     ap.add_argument("--ts", help="元の TS も書く")
     ap.add_argument("-o", "--output", required=True)
     a = ap.parse_args()
@@ -202,7 +204,27 @@ def main():
     # 雑音は信号のある帯域(3601 本)での比。作る帯域は 4096 本ぶん
     sd = np.sqrt((1 + a.echo ** 2) * FFT / len(k) / 10 ** (a.snr / 10) / 2)
     x += sd * (rng.standard_normal(len(x)) + 1j * rng.standard_normal(len(x)))
-    if a.raw:
+    if a.ppm:
+        # 水晶が速い → サンプルが細かくなり、局部発振が上がるので信号は下にずれる
+        t = np.arange(int((len(x) - 4) * (1 + min(0, a.ppm * 1e-6)))) / (1 + a.ppm * 1e-6) + 1
+        i0 = t.astype(int)
+        w = t - i0
+        p0, p1, p2, p3 = (x[i0 + k] for k in (-1, 0, 1, 2))      # 4 点の 3 次補間
+        x = p1 + 0.5 * w * (p2 - p0 + w * (2 * p0 - 5 * p1 + 4 * p2 - p3 + w * (3 * (p1 - p2) + p3 - p0)))
+        x *= np.exp(-2j * np.pi * 557.142857e6 * a.ppm * 1e-6 / fs * np.arange(len(x)))
+    if a.u8:
+        num, den = (1, 2) if a.bandwidth == 6 else (3, 8)      # fs → RTL-SDR のレート
+        n = len(x) // 65536 * 65536                             # 素因数の大きい長さの FFT は遅い
+        F, m = np.fft.fft(x[:n]), n * num // den
+        h = int(m * 0.45)
+        Y = np.zeros(m, complex)
+        Y[:h], Y[-h:] = F[:h], F[-h:]
+        u = np.fft.ifft(Y) * m / n
+        u = u / np.sqrt(np.mean(np.abs(u) ** 2)) * 30          # 振幅は 8bit の 1/4 ほど
+        v = np.stack([u.real, u.imag], 1).ravel() + 127.5
+        np.clip(np.round(v), 0, 255).astype(np.uint8).tofile(a.output)
+        fs *= num / den
+    elif a.raw:
         num, den = {6: (189, 128), 7: (81, 64), 8: (567, 512)}[a.bandwidth]    # fs → 6 Msps
         x = x[:len(x) // 512 * 512]
         F, n = np.fft.fft(x), len(x)
@@ -217,7 +239,7 @@ def main():
     else:
         (x * 0.1).astype(np.complex64).tofile(a.output)
     print(f"{a.output}: {a.bandwidth}MHz GI {a.gi} {a.mod} {a.rate} I={I}、{nf} フレーム、TS {len(ts)} パケット、"
-          f"{'実数' if a.raw else 'IQ'} {fs:.2f} sps", file=sys.stderr)
+          f"{'u8' if a.u8 else '実数' if a.raw else 'IQ'} {fs:.2f} sps", file=sys.stderr)
 
 
 if __name__ == "__main__":

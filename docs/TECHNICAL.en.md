@@ -30,6 +30,12 @@ libairspy's IQ output does DC removal, an fs/4 shift and a half-band filter in f
 1. The wanted channel sits at fs/4 (1.5 MHz) in the real samples. `freq_xlating_fir_filter_fcf` moves the image on the −fs/4 side to 0 Hz and decimates by 3 at the same time (15 taps, 2 Msps). Using the −fs/4 image gives the same spectral orientation as IQ reception
 2. `rational_resampler_ccf` resamples by 32/63 to 1.016 Msps
 
+## Front end (RTL-SDR → 1.016 Msps)
+
+An RTL-SDR delivers complex uint8 samples. The sample rate is set to exactly twice the rate needed, 2.031746 Msps (1.5 times for 7 and 8 MHz channels), and reduced to 1.016 Msps by a simple ratio.
+
+The crystal of an RTL-SDR can be off by tens of ppm. This changes not only the tuned frequency but also the sample rate, and beyond about 54 ppm the drift outruns the timing tracker, which moves one sample per batch at most. The local oscillator and the sample rate come from the same crystal, so running acquisition on 0.1 second of samples at start-up and measuring the frequency offset gives the crystal error. Setting it in librtlsdr corrects both.
+
 ## OFDM receiver (airspy_oneseg/oneseg_rx.py, oneseg_rx2.py)
 
 Written in numpy only. Acquisition is done by oneseg_rx.py, tracking and demodulation by oneseg_rx2.py (16 symbols at a time), and TMCC parsing by tmcc.py.

@@ -19,17 +19,17 @@ GEN = os.path.join(HERE, "gen_test_signal.py")
 GIS, RATES, ILS = ["1/4", "1/8", "1/16", "1/32"], ["1/2", "2/3", "3/4", "5/6", "7/8"], [0, 1, 2, 4]
 
 
-def run(gi="1/8", rate="2/3", il=4, mod="QPSK", bw=6, raw=False, extra=()):
+def run(gi="1/8", rate="2/3", il=4, mod="QPSK", bw=6, raw=False, u8=False, extra=()):
     """(合ったか, 説明)"""
     if mod == "16QAM" and rate in ("5/6", "7/8"):
         extra = ("--snr", "30", *extra)       # 雑音に弱い設定(既定の 20dB では訂正しきれないことがある)
     with tempfile.TemporaryDirectory() as d:
         sig, ts, out = (os.path.join(d, n) for n in ("sig", "in.ts", "out.ts"))
         subprocess.run([sys.executable, "-I", GEN, "--gi", gi, "--rate", rate, "--interleave", str(il), "--mod", mod,
-                        "--bandwidth", str(bw), "--ts", ts, "-o", sig, *(["--raw"] if raw else []), *extra],
+                        "--bandwidth", str(bw), "--ts", ts, "-o", sig, *(["--raw"] if raw else ["--u8"] if u8 else []), *extra],
                        check=True, capture_output=True)
         fs = 512e6 * bw / 6 / 126
-        inp = ["--raw-file", sig] if raw else ["--iq-file", sig, "--iq-rate", repr(fs)]
+        inp = ["--raw-file", sig] if raw else ["--u8-file", sig] if u8 else ["--iq-file", sig, "--iq-rate", repr(fs)]
         try:
             r = subprocess.run([sys.executable, "-I", REC, "--freq", "500e6", "--bandwidth", str(bw), *inp, "-o", out],
                                capture_output=True, text=True, timeout=60)
@@ -63,7 +63,9 @@ def main():
         cases = ([dict(gi=g) for g in GIS] + [dict(rate=r) for r in RATES] + [dict(il=i) for i in ILS]
                  + [dict(gi="1/16", rate="1/2", il=2), dict(mod="16QAM", rate="1/2")]
                  + [dict(bw=b, raw=w) for b in (6, 7, 8) for w in (False, True)]
-                 + [dict(gi="1/16", bw=8, raw=True)])
+                 + [dict(gi="1/16", bw=8, raw=True)]
+                 + [dict(bw=b, u8=True) for b in (6, 7, 8)]
+                 + [dict(u8=True, extra=("--ppm", p)) for p in ("20", "-20")])
     bad = 0
     for c in cases:
         ok, msg = run(**c)

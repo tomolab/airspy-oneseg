@@ -5,7 +5,7 @@
 # This program is free software: you can redistribute it and/or modify it under the terms of the
 # GNU General Public License as published by the Free Software Foundation, either version 3 of the
 # License, or (at your option) any later version. See the LICENSE file for details.
-"""Airspy Mini でワンセグ(ISDB-T 部分受信、セグメント 0)を受信し、TS に保存する。
+"""Airspy Mini(または RTL-SDR)でワンセグ(ISDB-T 部分受信、セグメント 0)を受信し、TS に保存する。
 
   python3 oneseg_record.py --serial 0x0123456789abcdef --ch 27 --seconds 60 -o ch27.ts
 
@@ -18,7 +18,8 @@
 - ガードインターバル・変調・符号化率・時間インターリーブは自動で判別する
 - Airspy はシリアル番号で開く(airspy_open_sn)。番号を省くことはできない
 - ONESEG_PROTECT_SERIALS(カンマ区切り)に書いたシリアルは開かない
-- --raw-file / --iq-file で、Airspy の代わりにファイルを読む(試験用)
+- --source rtlsdr で RTL-SDR を使う(複素 uint8、2.03 Msps → 1/2 → 1.016 Msps)。水晶のずれは放送波で測って補正する
+- --raw-file / --iq-file / --u8-file で、受信機 の代わりにファイルを読む(試験用)
 """
 import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # numpy でスレッドを増やさない
@@ -31,6 +32,7 @@ from gnuradio import isdbt
 import pmt
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "airspy_oneseg"))
+from oneseg_rx import Acquisition
 from oneseg_rx2 import OneSegRx2
 
 MODE = 3
@@ -41,8 +43,10 @@ CH_BASE = {"jp": (13, 62), "americas": (14, 69)}   # 473.142857 MHz のチャン
 SETTLE_S = 0.5                 # 受信開始直後のこの秒数は捨てる
 
 ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-ap.add_argument("--serial", default=os.environ.get("ONESEG_SERIAL"),
-                help="Airspy のシリアル番号(16 進)。環境変数 ONESEG_SERIAL でもよい")
+ap.add_argument("--serial",
+                help="受信機のシリアル番号。Airspy は 16 進で必須(環境変数 ONESEG_SERIAL でもよい)。"
+                     "RTL-SDR は 1 台だけなら省ける(環境変数 ONESEG_RTL_SERIAL でもよい)")
+ap.add_argument("--source", choices=["airspy", "rtlsdr"], default="airspy", help="受信機(既定 airspy)")
 g = ap.add_mutually_exclusive_group(required=True)
 g.add_argument("--ch", type=int, help="UHF チャンネル(日本は 13〜62)")
 g.add_argument("--freq", type=float, help="中心周波数 [Hz](--ch の代わり)")
@@ -56,14 +60,17 @@ ap.add_argument("--seconds", type=float, help="録る秒数。省くと Ctrl-C(S
 ap.add_argument("--lna", type=int, default=10, help="LNA ゲイン 0〜14(既定 10)")
 ap.add_argument("--mix", type=int, default=10, help="ミキサーゲイン 0〜15(既定 10)")
 ap.add_argument("--vga", type=int, default=8, help="VGA ゲイン 0〜15(既定 8)")
+ap.add_argument("--rtl-gain", default="auto", help="RTL-SDR のゲイン [dB](既定 auto)")
+ap.add_argument("--ppm", default="auto", help="RTL-SDR の水晶のずれ [ppm](既定 auto: 放送波で測る)")
 ap.add_argument("--raw-file", help="試験用: Airspy の実数 int16(6 Msps)を記録したファイルを読む")
 ap.add_argument("--iq-file", help="試験用: 複素 float32 の IQ ファイル(--iq-rate、チャンネル中心が 0Hz)を読む")
+ap.add_argument("--u8-file", help="試験用: rtl_sdr で記録したファイル(複素 uint8、6MHz 幅なら 2031746 sps)を読む")
 ap.add_argument("--iq-rate", type=float, default=3e6, help="--iq-file のサンプルレート(既定 3e6)")
 ap.add_argument("-q", "--quiet", action="store_true", help="同期などの表示を出さない")
 ap.add_argument("-o", "--output", required=True, help="出力する TS ファイル")
 a = ap.parse_args()
 
-FILE_MODE = bool(a.iq_file or a.raw_file)
+FILE_MODE = bool(a.iq_file or a.raw_file or a.u8_file)
 RAW_RATE = 3e6                 # airspy_set_samplerate に渡す値(実数では 6 Msps)
 
 if a.seconds is not None and a.seconds <= 0:
@@ -81,9 +88,20 @@ else:
 BW = a.bandwidth / 6           # 帯域幅の比。レートとフィルターの周波数はこれに比例する
 FS_OUT = Fraction(512_000_000 * a.bandwidth, 63 * 8 * 6)   # 6MHz: 1.015873 Msps(全帯域の 1/8)
 
-serial = None
-if not FILE_MODE:
+# RTL-SDR のレート。FS_OUT と簡単な比になり、安定して受けられる 2.4 Msps 以下にする
+RTL_RATE = float(FS_OUT * (2 if a.bandwidth == 6 else Fraction(3, 2)))
+
+serial = rtl_gain = None
+if a.source == "rtlsdr" and not FILE_MODE:
+    from rtlsdr_raw import RtlSdr
+    try:
+        rtl_gain = None if a.rtl_gain == "auto" else float(a.rtl_gain)
+        rtl_ppm = None if a.ppm == "auto" else int(a.ppm)
+    except ValueError:
+        sys.exit("--rtl-gain は auto か dB の数、--ppm は auto か整数で")
+elif not FILE_MODE:
     from airspy_raw import AirspyRaw, parse_serial, protected_serials
+    a.serial = a.serial or os.environ.get("ONESEG_SERIAL")
     if not a.serial:
         sys.exit("--serial(または ONESEG_SERIAL)で Airspy のシリアル番号を指定してください")
     try:
@@ -196,9 +214,82 @@ class AirspyRawSource(gr.sync_block):
         return n
 
 
+class RtlSource(gr.sync_block):
+    """RtlSdr のキューから複素サンプルを出すソース"""
+
+    def __init__(self, dev, skip=0):
+        gr.sync_block.__init__(self, name="rtlsdr_source", in_sig=None, out_sig=[np.complex64])
+        self.dev = dev
+        self.left = np.zeros(0, np.complex64)
+        self.skip = skip
+
+    def work(self, input_items, output_items):
+        out = output_items[0]
+        while len(self.left) == 0:
+            try:
+                self.left = self.dev.read(timeout=0.5)
+            except queue.Empty:
+                return 0
+            except RuntimeError as e:
+                print(e, file=sys.stderr, flush=True)
+                return -1                # 終わりにする
+            k = min(self.skip, len(self.left))
+            self.skip -= k
+            self.left = self.left[k:]
+        n = min(len(out), len(self.left))
+        out[:n] = self.left[:n]
+        self.left = self.left[n:]
+        return n
+
+
+def measure_offset(dev):
+    """短く受信して、放送波の周波数ずれ [Hz] を測る。信号が見つからなければ None"""
+    dev.start()
+    try:
+        skip, n, got = int(dev.rate * SETTLE_S), int(dev.rate * 0.1), []
+        while n > 0:
+            x = dev.read(timeout=2.0)
+            k = min(skip, len(x))
+            skip -= k
+            got.append(x[k:])
+            n -= len(x) - k
+    except queue.Empty:
+        raise RuntimeError("RTL-SDR からデータが来ません")
+    finally:
+        dev.stop()
+    m, snk = gr.top_block(), blocks.vector_sink_c()
+    m.connect(blocks.vector_source_c(np.concatenate(got), False), lowpass_resampler(dev.rate)[0], snk)
+    m.run()
+    acq = Acquisition(gi=None if a.gi == "auto" else int(a.gi[2:]), verbose=False)
+    acq.buf = np.array(snk.data(), np.complex64)[100:]
+    while True:
+        ok = acq.acquire()
+        if ok is None:
+            return None
+        if ok:
+            return acq.cfo * float(FS_OUT)
+
+
+def calibrate(dev):
+    """水晶のずれを放送波で測って補正する。水晶は局部発振とサンプルレートの両方の元なので、周波数ずれから両方が分かる"""
+    for _ in range(3):
+        off = measure_offset(dev)
+        if off is None:
+            log("[ppm] 信号が見つからないので、水晶のずれは補正しない")
+            dev.set_ppm(0)
+            return
+        d = int(round(-off / freq * 1e6))
+        log(f"[ppm] 周波数ずれ {off:+.0f} Hz → 補正 {dev.ppm + d:+d} ppm")
+        if d == 0:
+            return
+        dev.set_ppm(dev.ppm + d)
+        if abs(d) <= 1:
+            return
+
+
 def lowpass_resampler(fs_in):
     """fs_in → FS_OUT(6MHz なら 1.016 Msps)。セグメント 0(6MHz なら ±216kHz)に折り返す成分だけを落とす短いフィルター"""
-    r = (FS_OUT / Fraction(int(fs_in))).limit_denominator(1000)
+    r = (FS_OUT / Fraction(int(round(fs_in)))).limit_denominator(1000)
     fs_up = fs_in * r.numerator
     taps = gr_filter.firdes.low_pass(r.numerator, fs_up, 525e3 * BW, 450e3 * BW, gr_window.WIN_HAMMING)
     return gr_filter.rational_resampler_ccf(r.numerator, r.denominator, taps), r, len(taps)
@@ -214,6 +305,30 @@ if a.iq_file:
     rs, r, nt = lowpass_resampler(a.iq_rate)
     front.append(rs)
     src_desc = f"IQ ファイル {a.iq_file}"
+elif a.u8_file or (a.source == "rtlsdr" and not a.raw_file):
+    if a.u8_file:
+        front = [blocks.file_source(gr.sizeof_char, a.u8_file, False), blocks.uchar_to_float(),
+                 blocks.add_const_ff(-127.5), blocks.multiply_const_ff(1 / 127.5),
+                 blocks.stream_to_vector(gr.sizeof_float, 2), blocks.copy(gr.sizeof_gr_complex)]
+        src_desc = f"u8 ファイル {a.u8_file}"
+    else:
+        try:
+            dev = RtlSdr(freq, RTL_RATE, a.serial or os.environ.get("ONESEG_RTL_SERIAL"), rtl_gain, rtl_ppm or 0)
+            if rtl_ppm is None:
+                calibrate(dev)
+        except RuntimeError as e:
+            if dev is not None:
+                dev.close()
+            sys.exit(str(e))
+        front = [RtlSource(dev, skip=int(RTL_RATE * SETTLE_S))]
+        src_desc = (f"RTL-SDR {dev.serial}[{dev.name}], gain {'auto' if dev.gain is None else dev.gain}, "
+                    f"{dev.ppm:+d} ppm")
+    if a.seconds:
+        front.append(blocks.head(gr.sizeof_gr_complex, int(RTL_RATE * a.seconds)))
+    front[-1].set_min_output_buffer(1 << 21)       # 約 1 秒ぶん
+    rs, r, nt = lowpass_resampler(RTL_RATE)
+    front.append(rs)
+    log(f"前段: 複素 {RTL_RATE/1e6:.6f} Msps → {r.numerator}/{r.denominator}({nt} taps)→ {float(FS_OUT)/1e6:.6f} Msps")
 else:
     fs_real = 2 * RAW_RATE
     if a.raw_file:
@@ -284,7 +399,10 @@ try:
 finally:
     if dev is not None:
         dev.close()
-        log(f"airspy: libairspy の取りこぼし {dev.dropped}、受け取り側で捨てた {dev.qdrop} サンプル")
+        if a.source == "airspy":
+            log(f"airspy: libairspy の取りこぼし {dev.dropped}、受け取り側で捨てた {dev.qdrop} サンプル")
+        else:
+            log(f"rtlsdr: 受け取り側で捨てた {dev.qdrop} サンプル")
     if backend:
         rx.q.put(None)
         backend.wait()

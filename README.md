@@ -68,8 +68,9 @@ python3 tools/tscheck.py ch27.ts
 
 | オプション | 意味 |
 |---|---|
-| `--serial` | Airspy のシリアル番号(16 進)。環境変数 `ONESEG_SERIAL` でもよい |
+| `--serial` | 受信機のシリアル番号。Airspy は 16 進で必須(環境変数 `ONESEG_SERIAL` でもよい)。RTL-SDR は 1 台だけなら省ける |
 | `--ch` / `--freq` | UHF チャンネル(日本は 13〜62)、または中心周波数 [Hz] |
+| `--source` | 受信機。`airspy`(既定)か `rtlsdr` |
 | `--region` | `--ch` の番号の付け方。`jp`(日本、既定)か `americas`(中南米など。14ch が日本の 13ch と同じ周波数) |
 | `--bandwidth` | チャンネルの幅 6 / 7 / 8 [MHz](既定 6。6 以外では `--freq` を使う) |
 | `--gi` | ガードインターバル。既定は `auto`(自動で判別) |
@@ -80,6 +81,22 @@ python3 tools/tscheck.py ch27.ts
 | `-q` | 同期などの表示を出さない |
 
 チャンネルの中心周波数は 473.142857 + (ch − 13) × 6 MHz です(27ch なら 557.142857 MHz)。
+
+### RTL-SDR(試験的)
+
+Airspy Mini の代わりに、RTL2832U を使った安価な受信機(RTL-SDR)でも受信できるようにしています。librtlsdr が必要です(conda-forge なら `rtl-sdr`)。
+
+```bash
+python3 oneseg_record.py --source rtlsdr --ch 27 --seconds 60 -o ch27.ts
+```
+
+- RTL-SDR が 1 台だけなら `--serial` はいりません。2 台以上あるときは、`rtl_test` などで見えるシリアル番号を指定します
+- ゲインは自動です。`--rtl-gain 30` のように dB で指定することもできます
+- 水晶のずれは、受信を始めるときに放送波を使って測り、自動で補正します。`--ppm` で指定することもできます
+
+**実機ではまだ確かめていません。**計算で作った信号と、Airspy で記録した放送を 8bit に変えたデータだけで確かめています。
+
+Linux では、RTL-SDR をつなぐとテレビ用のカーネルドライバ(dvb_usb_rtl28xxu)が先に使ってしまい、開けないことがあります。その場合は、librtlsdr の説明に従ってこのドライバを無効にしてください。
 
 ### 日本以外の国(試験的)
 
@@ -104,6 +121,9 @@ python3 oneseg_record.py --serial 0x0123456789abcdef --bandwidth 8 --freq 586e6 
 | `ONESEG_SERIAL` | `--serial` を省いたときに使うシリアル番号 |
 | `ONESEG_PROTECT_SERIALS` | 開かないシリアル番号(カンマ区切り)。ほかの録音などで使っている Airspy を書いておく |
 | `ONESEG_LIBAIRSPY` | 使う libairspy.so のパス。省くと標準の場所から探す |
+| `ONESEG_RTL_SERIAL` | RTL-SDR で `--serial` を省いたときに使うシリアル番号 |
+| `ONESEG_PROTECT_RTL_SERIALS` | 開かない RTL-SDR のシリアル番号(カンマ区切り) |
+| `ONESEG_LIBRTLSDR` | 使う librtlsdr.so のパス。省くと標準の場所から探す |
 
 ### 再生
 

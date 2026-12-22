@@ -68,8 +68,9 @@ Main options:
 
 | Option | Meaning |
 |---|---|
-| `--serial` | Airspy serial number (hex). The `ONESEG_SERIAL` environment variable also works |
+| `--serial` | Receiver serial number. Required for an Airspy, in hex (the `ONESEG_SERIAL` environment variable also works). Can be omitted if there is only one RTL-SDR |
 | `--ch` / `--freq` | UHF channel (13–62 in Japan), or center frequency in Hz |
+| `--source` | Receiver: `airspy` (default) or `rtlsdr` |
 | `--region` | Channel numbering for `--ch`: `jp` (Japan, default) or `americas` (Latin America etc.; channel 14 is the same frequency as channel 13 in Japan) |
 | `--bandwidth` | Channel width: 6 / 7 / 8 MHz (default 6; use `--freq` for other than 6) |
 | `--gi` | Guard interval. Default `auto` (detected automatically) |
@@ -82,6 +83,22 @@ Main options:
 The channel center frequency is 473.142857 + (ch − 13) × 6 MHz (557.142857 MHz for channel 27).
 
 Program messages and code comments are in Japanese.
+
+### RTL-SDR (experimental)
+
+Inexpensive RTL2832U-based receivers (RTL-SDR) can be used instead of the Airspy Mini. librtlsdr is required (`rtl-sdr` on conda-forge).
+
+```bash
+python3 oneseg_record.py --source rtlsdr --ch 27 --seconds 60 -o ch27.ts
+```
+
+- With a single RTL-SDR, `--serial` is not needed. With two or more, give the serial number shown by `rtl_test` or similar
+- Gain is automatic. A value in dB can be given, for example `--rtl-gain 30`
+- The crystal error is measured from the broadcast at start-up and corrected automatically. It can also be set with `--ppm`
+
+**This has not been tested with real hardware yet**, only with computed signals and with a broadcast captured by an Airspy and converted to 8 bits.
+
+On Linux, the kernel's TV driver (dvb_usb_rtl28xxu) may claim the RTL-SDR first, so that it cannot be opened. In that case, disable the driver as described in the librtlsdr documentation.
 
 ### Outside Japan (experimental)
 
@@ -106,6 +123,9 @@ Reports from other countries, or information about short IQ files readable with 
 | `ONESEG_SERIAL` | Serial number used when `--serial` is omitted |
 | `ONESEG_PROTECT_SERIALS` | Serial numbers never to open (comma-separated). List any Airspy used for other recording |
 | `ONESEG_LIBAIRSPY` | Path to libairspy.so. If omitted, the standard locations are searched |
+| `ONESEG_RTL_SERIAL` | RTL-SDR serial number used when `--serial` is omitted |
+| `ONESEG_PROTECT_RTL_SERIALS` | RTL-SDR serial numbers never to open (comma-separated) |
+| `ONESEG_LIBRTLSDR` | Path to librtlsdr.so. If omitted, the standard locations are searched |
 
 ### Playback
 
