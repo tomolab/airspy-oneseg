@@ -16,7 +16,7 @@ JA = ("Airspy Mini から TS までの処理の流れ", [
     ("前段", "GNU Radio。狭い帯域だけを取り出す", "#1f6feb",
      ["fs/4 ずらす", "1/3 に間引く|(2 Msps)", "32/63 に変換|(1.016 Msps)"], "複素、1.016 Msps"),
     ("OFDM 受信", "numpy。セグメント 0 だけを処理", "#b35900",
-     ["同期", "1024 点 FFT", "TMCC|フレーム同期", "等化", "デインター|リーブ", "QPSK 判定"], "判定したビット"),
+     ["同期", "1024 点 FFT", "TMCC|フレーム同期", "等化", "デインター|リーブ", "判定"], "判定したビット"),
     ("誤り訂正", "gr-isdbt", "#1a7f37",
      ["ビットデイン|ターリーブ", "ビタビ復号", "バイトデイン|ターリーブ", "エネルギー|逆拡散", "RS 復号"], "188 バイトのパケット"),
     ("TS ファイル", "映像 H.264、音声 HE-AAC、字幕", "#5b6472", [], None)])
@@ -25,7 +25,7 @@ EN = ("Processing flow from the Airspy Mini to the TS file", [
     ("Front end", "GNU Radio: extracts only the narrow band", "#1f6feb",
      ["Shift by fs/4", "Decimate by 3|(2 Msps)", "Resample 32/63|(1.016 Msps)"], "complex, 1.016 Msps"),
     ("OFDM receiver", "numpy: segment 0 only", "#b35900",
-     ["Sync", "1024-point|FFT", "TMCC|frame sync", "Equalizer", "Deinterleaver", "QPSK|demapper"], "decided bits"),
+     ["Sync", "1024-point|FFT", "TMCC|frame sync", "Equalizer", "Deinterleaver", "Demapper"], "decided bits"),
     ("Error correction", "gr-isdbt", "#1a7f37",
      ["Bit|deinterleaver", "Viterbi|decoder", "Byte|deinterleaver", "Energy|descrambler", "RS decoder"], "188-byte packets"),
     ("TS file", "H.264 video, HE-AAC audio, captions", "#5b6472", [], None)])

@@ -58,7 +58,7 @@ python3 oneseg_record.py --serial 0x0123456789abcdef --ch 27 --seconds 60 -o ch2
 # Without --seconds, it records until you press Ctrl-C
 python3 oneseg_record.py --serial 0x0123456789abcdef --ch 27 -o ch27.ts
 
-# Check the recorded TS (uncorrectable packets (TEI), continuity counter jumps, etc.)
+# Check the recorded TS (number of lost packets, continuity counter jumps, etc.)
 python3 tools/tscheck.py ch27.ts
 ```
 
@@ -67,7 +67,10 @@ Main options:
 | Option | Meaning |
 |---|---|
 | `--serial` | Airspy serial number (hex). The `ONESEG_SERIAL` environment variable also works |
-| `--ch` / `--freq` | UHF channel (13–62), or center frequency in Hz |
+| `--ch` / `--freq` | UHF channel (13–62 in Japan), or center frequency in Hz |
+| `--region` | Channel numbering for `--ch`: `jp` (Japan, default) or `americas` (Latin America etc.; channel 14 is the same frequency as channel 13 in Japan) |
+| `--bandwidth` | Channel width: 6 / 7 / 8 MHz (default 6; use `--freq` for other than 6) |
+| `--gi` | Guard interval. Default `auto` (detected automatically) |
 | `--seconds` | Recording length. If omitted, records until SIGINT / SIGTERM |
 | `--lna` `--mix` `--vga` | Gains (default 10 / 10 / 8; AGC is not used) |
 | `--raw-file` | For testing: read a file of Airspy real int16 samples (6 Msps) |
@@ -77,6 +80,22 @@ Main options:
 The channel center frequency is 473.142857 + (ch − 13) × 6 MHz (557.142857 MHz for channel 27).
 
 Program messages and code comments are in Japanese.
+
+### Outside Japan (experimental)
+
+Broadcasts that use ISDB-T mode 3 with partial reception (1seg), as in Japan, are expected to work. The guard interval, modulation (QPSK / 16QAM), code rate and time interleaving are detected from the received signal.
+
+```bash
+# Latin America and other 6 MHz regions where channel 14 is 470-476 MHz
+python3 oneseg_record.py --serial 0x0123456789abcdef --region americas --ch 27 -o out.ts
+
+# 8 MHz regions: give the center frequency in Hz
+python3 oneseg_record.py --serial 0x0123456789abcdef --bandwidth 8 --freq 586e6 -o out.ts
+```
+
+**This has not been tested with real broadcasts outside Japan**, only with computed test signals (see "Test results"). Actual frequencies depend on the country and station, so check local information. It does not work in DVB-T, ATSC or DTMB countries.
+
+Reports from other countries, or information about short IQ files readable with `--iq-file`, are welcome.
 
 ### Environment variables
 
@@ -96,21 +115,37 @@ Reception environment: a location in Tokyo with Tokyo Skytree in direct view, us
 
 | Test | Result |
 |---|---|
-| Channels 21–27, 10 minutes each | TEI 0 and no frame slips on all |
-| Channel 16 (weak signal), 1 minute × 3 | TEI 0 on all |
+| Channels 21–27, 10 minutes each | No lost packets and no frame slips on all |
+| Channel 16 (weak signal), 1 minute × 3 | No lost packets on all |
 | 1-minute recording repeated 20 times | All OK |
-| Channel 27, 2 hours | 31122 frames, no slips, TEI 0, no continuity counter jumps |
+| Channel 27, 2 hours | 31122 frames, no slips, no lost packets |
+
+### Test signals
+
+A test computes signals with various broadcast settings and compares the received TS with the original byte by byte. It uses neither an Airspy nor radio waves.
+
+```bash
+python3 tools/test_signals.py          # main combinations
+python3 tools/test_signals.py --all    # every guard interval x code rate x interleaving x modulation
+```
+
+The generator (tools/gen_test_signal.py) is written from the standard without using gr-isdbt's transmitter blocks. The alignment between packets and the start of a frame, however, was matched to real Japanese broadcasts, on the assumption that it is the same for other settings.
+
+### CPU load
 
 CPU load depends on the processor and its clock speed at the time. The figures below were measured on a single machine and are only a guide. Small boards such as the Raspberry Pi have not been tested.
 
 On a Core i5-7500 (power-saving governor, other work running), CPU use averaged 0.77 core in the 2-hour run and also 0.77 core in the 10-minute channel 16 run. Under favorable conditions it dropped to about 0.3 core. Memory (RSS) was about 100 MB.
 
-The table above was measured with the version before it was cleaned up for publication. The published version was checked with a 10-minute recording of channel 16 (2593 frames) and 20–30 second recordings of channel 27: TEI 0, no frame slips.
+The table above was measured with the version before it was cleaned up for publication. The current version, which detects the settings automatically, received channels 21–27 for 20 seconds to 5 minutes each with no lost packets. On channel 16, which is weak, one of two 5-minute runs lost nothing and the other lost 7 of about 82,800 packets. The 5-minute capture without losses was also processed with the version before automatic detection, and the output was identical.
+
+gr-isdbt silently discards packets it cannot correct, without setting the TEI flag, so TEI says nothing about reception quality. `tools/tscheck.py` therefore computes the number of lost packets from the clock reference in the broadcast.
 
 ## Limitations
 
-- Only mode 3 with guard interval 1/8 is supported (all Japanese digital terrestrial broadcasts use this)
-- Layer A (1seg) is assumed to be QPSK, code rate 2/3, time interleaving I=4 (the standard 1seg setting in Japan)
+- Only mode 3 is supported (modes 1 and 2 cannot be received)
+- Only QPSK and 16QAM are supported for 1seg
+- If the broadcast settings change during reception, the tool only reports it and does not switch
 - The Airspy sample rate is fixed at 3 Msps (6 Msps real)
 - Full-seg (the remaining 12 segments) is not handled
 

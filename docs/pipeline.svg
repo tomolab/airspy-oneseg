@@ -39,7 +39,7 @@
 <text x="642.0" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">リーブ</text>
 <path d="M701.3 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
 <rect x="721.3" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
-<text x="776.7" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">QPSK 判定</text>
+<text x="776.7" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">判定</text>
 <path d="M440.0 402v32m-6 -7l6 7l6 -7" fill="none" stroke="#57606a" stroke-width="2"/>
 <text x="456.0" y="423" font-size="14" fill="#1f2328">判定したビット</text>
 <rect x="30" y="438" width="820" height="122" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="1.5"/>

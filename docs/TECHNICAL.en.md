@@ -13,6 +13,8 @@ Japanese digital terrestrial TV (ISDB-T) divides a 6 MHz channel into 13 segment
 | Carrier spacing | about 992 Hz (250/63 kHz ÷ 4) |
 | Carriers in segment 0 | 432 (384 data, 36 SP, 4 TMCC, 8 AC) |
 | 1seg (layer A) modulation | QPSK, convolutional code rate 2/3, time interleaving I=4 |
+
+These are the values used in Japan. In other countries the guard interval, code rate, time interleaving and channel width may differ.
 | Channel center frequency | 473.142857 + (ch − 13) × 6 MHz |
 
 ## Why narrowband processing works
@@ -30,19 +32,19 @@ libairspy's IQ output does DC removal, an fs/4 shift and a half-band filter in f
 
 ## OFDM receiver (airspy_oneseg/oneseg_rx.py, oneseg_rx2.py)
 
-Written in numpy only. Acquisition is done by oneseg_rx.py (a symbol-at-a-time version); tracking after acquisition is done by oneseg_rx2.py, which processes 16 symbols at a time.
+Written in numpy only. Acquisition is done by oneseg_rx.py, tracking and demodulation by oneseg_rx2.py (16 symbols at a time), and TMCC parsing by tmcc.py.
 
 ### Acquisition
 
-1. **Symbol timing and fractional frequency offset**: the correlation between the guard interval and the end of the useful symbol (CP correlation) is accumulated over 16 symbols, and the position and phase of the peak are taken. If the metric is below 0.3, the receiver treats it as no signal and moves on
+1. **Symbol timing and fractional frequency offset**: the correlation between the guard interval and the end of the useful symbol (CP correlation) is accumulated over 16 symbols, and the position and phase of the peak are taken. This is done for guard intervals 1/4, 1/8, 1/16 and 1/32, and the one with the best metric is chosen. If the metric is below 0.3, the receiver treats it as no signal and moves on
 2. **Integer frequency offset and SP phase**: 8 symbols are transformed with the FFT. For every carrier offset from −80 to +80 and each of the 4 scattered-pilot (SP) phases, the receiver multiplies by the known pilot values, correlates neighboring SPs, and picks the best combination
-3. **Frame sync**: TMCC (4 carriers, DBPSK) is decided by majority vote. When the 16-bit sync word is found among the 204 bits, the frame start is known. The TMCC contents (partial reception, modulation, code rate, interleaving length) are logged
+3. **Frame sync**: TMCC (4 carriers, DBPSK) is decided by majority vote. When the 16-bit sync word is found among the 204 bits, the frame start is known. Only a TMCC word that passes the parity check (shortened difference-set cyclic code) is used, and the modulation, code rate and time interleaving are taken from it. The error-correction part is built once these are known. If no frame sync is found within 10 frames, the receiver goes back to acquisition
 
 ### Tracking
 
 - **Timing**: for each symbol, CP correlation is taken within ±12 samples of the guard start. The error is smoothed, and when it exceeds 1.5 samples the FFT window moves by one sample. The stored channel estimates are phase-corrected when the window moves
 - **Frequency**: the residual offset comes from the phase of the CP correlation. It is smoothed and corrected when it exceeds 0.002 carrier. Changing the correction rebuilds the rotation table, so it changes at most about once every 2 seconds
-- **FFT window**: placed 24 samples early, inside the guard interval, to avoid the effect of delayed echoes
+- **FFT window**: placed 24 samples early (16 for 1/32), inside the guard interval, to avoid the effect of delayed echoes
 
 ### Equalization
 
@@ -53,14 +55,18 @@ SPs appear every 12 carriers and shift by 3 carriers each symbol, so 4 symbols f
 In gr-isdbt, frequency deinterleaving → time deinterleaving → symbol demapping run on 13-segment vectors. This tool does them inside the receiver, on the 384 carriers of segment 0 only.
 
 - **Frequency deinterleaving**: uses a permutation table (airspy_oneseg/freq_deint_perm_seg0.npy). The table was extracted by passing index numbers through gr-isdbt's frequency_deinterleaver and can be regenerated with `tools/gen_perm.py`
-- **Time deinterleaving**: the delay of carrier k is I × (95 − (5k mod 96)) symbols (I=4)
-- **QPSK demapping**: hard decision to 2 bits
+- **Time deinterleaving**: the delay of carrier k is I × (95 − (5k mod 96)) symbols (I=4 in Japan)
+- **Demapping**: hard decision to 2 bits for QPSK, 4 bits for 16QAM
 
 The output has the same layout as gr-isdbt's symbol_demapper, so bit_deinterleaver and everything after it are gr-isdbt blocks used as is. With random data, the output was confirmed to match gr-isdbt's three blocks bit for bit.
 
 ## Why the first samples are discarded
 
 Right after streaming starts, the Airspy output takes a while to settle. A strong station is acquired anyway, but on a weak station acquisition could pick the wrong integer frequency offset from these unsettled samples and then never reach frame sync. The receiver therefore discards the first 0.5 seconds before acquisition.
+
+## Channel width
+
+For 7 MHz or 8 MHz channels, the carrier spacing and the rates scale by 7/6 or 8/6. With `--bandwidth`, the output rate and the front-end filter frequencies scale by the same ratio. The OFDM receiver counts in samples, so it works unchanged.
 
 ## CPU load comparison
 

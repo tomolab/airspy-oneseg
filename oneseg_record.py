@@ -11,17 +11,18 @@
 
 流れ:
   libairspy(実数 int16、6 Msps)→ fs/4 ずらして 1/3 に間引く(2 Msps)→ 32/63 に変換(1.016 Msps)
-  → OneSegRx2(1024 点 FFT でセグメント 0 だけを同期・等化・TMCC 同期・デインターリーブ・QPSK 判定)
+  → OneSegRx2(1024 点 FFT でセグメント 0 だけを同期・等化・TMCC 同期・デインターリーブ・判定)
   → gr-isdbt の bit_deinterleaver → viterbi_decoder → byte_deinterleaver → energy_descrambler
   → reed_solomon_dec_isdbt → TS
 
+- ガードインターバル・変調・符号化率・時間インターリーブは自動で判別する
 - Airspy はシリアル番号で開く(airspy_open_sn)。番号を省くことはできない
 - ONESEG_PROTECT_SERIALS(カンマ区切り)に書いたシリアルは開かない
 - --raw-file / --iq-file で、Airspy の代わりにファイルを読む(試験用)
 """
 import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # numpy でスレッドを増やさない
-import argparse, resource, signal, sys, time
+import argparse, queue, resource, signal, sys, threading, time
 from fractions import Fraction
 import numpy as np
 from gnuradio import gr, blocks, filter as gr_filter
@@ -36,15 +37,21 @@ MODE = 3
 CPS = 384                      # セグメント 0 のデータキャリア数
 VLEN = 13 * CPS                # gr-isdbt のブロックが受け取るベクトル長
 MIN_CHUNK = 8 * 1152           # まとめて処理する最小の長さ(約 9ms)
-FS_OUT = Fraction(512_000_000, 63 * 8)   # 1.015873 Msps(全帯域 8.127 Msps の 1/8)
+CH_BASE = {"jp": (13, 62), "americas": (14, 69)}   # 473.142857 MHz のチャンネル番号と、最後の番号
 SETTLE_S = 0.5                 # 受信開始直後のこの秒数は捨てる
 
 ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 ap.add_argument("--serial", default=os.environ.get("ONESEG_SERIAL"),
                 help="Airspy のシリアル番号(16 進)。環境変数 ONESEG_SERIAL でもよい")
 g = ap.add_mutually_exclusive_group(required=True)
-g.add_argument("--ch", type=int, help="UHF チャンネル(13〜62)")
+g.add_argument("--ch", type=int, help="UHF チャンネル(日本は 13〜62)")
 g.add_argument("--freq", type=float, help="中心周波数 [Hz](--ch の代わり)")
+ap.add_argument("--region", choices=list(CH_BASE), default="jp",
+                help="--ch の番号の付け方。jp: 日本(13ch = 473.142857 MHz、既定)、"
+                     "americas: 中南米など(14ch = 473.142857 MHz)")
+ap.add_argument("--bandwidth", type=int, choices=[6, 7, 8], default=6, help="チャンネルの幅 [MHz](既定 6)")
+ap.add_argument("--gi", default="auto", choices=["auto", "1/4", "1/8", "1/16", "1/32"],
+                help="ガードインターバル(既定 auto: 自動で判別)")
 ap.add_argument("--seconds", type=float, help="録る秒数。省くと Ctrl-C(SIGINT/SIGTERM)まで")
 ap.add_argument("--lna", type=int, default=10, help="LNA ゲイン 0〜14(既定 10)")
 ap.add_argument("--mix", type=int, default=10, help="ミキサーゲイン 0〜15(既定 10)")
@@ -62,11 +69,17 @@ RAW_RATE = 3e6                 # airspy_set_samplerate に渡す値(実数では
 if a.seconds is not None and a.seconds <= 0:
     sys.exit("--seconds は正の数で")
 if a.ch is not None:
-    if not 13 <= a.ch <= 62:
-        sys.exit("--ch は 13〜62")
-    freq = 473.142857e6 + (a.ch - 13) * 6e6
+    if a.bandwidth != 6:
+        sys.exit("--ch は 6MHz 幅の地域だけです。--bandwidth を変えるときは --freq で指定してください")
+    lo, hi = CH_BASE[a.region]
+    if not lo <= a.ch <= hi:
+        sys.exit(f"--ch は {lo}〜{hi}(--region {a.region})")
+    freq = 473.142857e6 + (a.ch - lo) * 6e6
 else:
     freq = a.freq
+
+BW = a.bandwidth / 6           # 帯域幅の比。レートとフィルターの周波数はこれに比例する
+FS_OUT = Fraction(512_000_000 * a.bandwidth, 63 * 8 * 6)   # 6MHz: 1.015873 Msps(全帯域の 1/8)
 
 serial = None
 if not FILE_MODE:
@@ -86,49 +99,75 @@ def log(m):
         print(m, file=sys.stderr, flush=True)
 
 
-class OneSegBlock(gr.basic_block):
-    """複素ストリーム(1.016 Msps)→ 13×384 バイトのベクトル(先頭 384 バイトがセグメント 0 の QPSK 判定結果。
-    gr-isdbt symbol_demapper の出力ポート 0 と同じ並び)+ frame_begin タグ。bit_deinterleaver にそのまま渡す"""
+class OneSegBlock(gr.sync_block):
+    """複素ストリーム(FS_OUT)を復調し、セグメント 0 の判定結果(384 バイト/シンボル)をキューに入れる"""
 
     def __init__(self):
-        gr.basic_block.__init__(self, name="oneseg_narrow_rx",
-                                in_sig=[np.complex64], out_sig=[(np.uint8, VLEN)])
-        self.rx = OneSegRx2(log=log, verbose=not a.quiet)
-        self.pend = np.zeros((0, CPS), np.uint8)
-        self.pend_fb = []          # pend の中での frame_begin の位置
+        gr.sync_block.__init__(self, name="oneseg_narrow_rx", in_sig=[np.complex64], out_sig=None)
+        self.set_output_multiple(MIN_CHUNK)     # 小さな塊で何度も呼ばれないように
+        self.q = queue.SimpleQueue()
+        self.params = None
+        self.rx = OneSegRx2(gi=None if a.gi == "auto" else int(a.gi[2:]), log=log, verbose=not a.quiet,
+                            on_params=self._on_params)
+
+    def _on_params(self, prm):
+        self.params = prm
+
+    def work(self, input_items, output_items):
+        inp = input_items[0][:65536 // MIN_CHUNK * MIN_CHUNK]
+        bits, fb = self.rx.feed(inp)
+        if len(bits):
+            self.q.put((bits, fb))
+        return len(inp)
+
+
+class BitsSource(gr.sync_block):
+    """キューの判定結果を、gr-isdbt の symbol_demapper の出力ポート 0 と同じ並び(13×384 バイト。先頭 384 が
+    セグメント 0)+ frame_begin タグにして出す。None が来たら終わる"""
+
+    def __init__(self, q):
+        gr.sync_block.__init__(self, name="oneseg_bits_source", in_sig=None, out_sig=[(np.uint8, VLEN)])
+        self.q = q
+        self.bits, self.fb, self.pos = np.zeros((0, CPS), np.uint8), [], 0
         self.key = pmt.intern("frame_begin")
         self.val = pmt.from_long(0xaa)
 
-    def forecast(self, noutput_items, ninputs):
-        # ファイル入力で出しきれていない分があるときは、入力がなくても呼んでもらう
-        # (ライブで 0 を返すと空回りしやすい)
-        if len(self.pend) and FILE_MODE:
-            return [0]
-        return [MIN_CHUNK]
-
-    def general_work(self, input_items, output_items):
-        inp = input_items[0]
-        # ファイル入力のときだけ、出しきれていない分が多ければ新しい入力を読まない
-        if len(inp) and (not FILE_MODE or len(self.pend) < 64):
-            inp = inp[:65536]
-            bits, fb = self.rx.feed(inp)
-            self.consume(0, len(inp))
-            if len(bits):
-                self.pend_fb += [len(self.pend) + f for f in fb]
-                self.pend = np.concatenate([self.pend, bits])
+    def work(self, input_items, output_items):
         out = output_items[0]
-        n = min(len(out), len(self.pend))
-        if n == 0:
-            return 0
-        base = self.nitems_written(0)
+        if self.pos == len(self.bits):
+            try:
+                item = self.q.get(timeout=0.5)
+            except queue.Empty:
+                return 0
+            if item is None:
+                return -1            # WORK_DONE
+            self.bits, self.fb = item
+            self.pos = 0
+        n = min(len(out), len(self.bits) - self.pos)
         out[:n, CPS:] = 0
-        out[:n, :CPS] = self.pend[:n]
-        for f in self.pend_fb:
-            if f < n:
-                self.add_item_tag(0, base + f, self.key, self.val)
-        self.pend_fb = [f - n for f in self.pend_fb if f >= n]
-        self.pend = self.pend[n:]
+        out[:n, :CPS] = self.bits[self.pos:self.pos + n]
+        for f in self.fb:
+            if self.pos <= f < self.pos + n:
+                self.add_item_tag(0, self.nitems_written(0) + f - self.pos, self.key, self.val)
+        self.pos += n
         return n
+
+
+def make_backend(q, prm):
+    """誤り訂正の部分。TMCC で変調と符号化率が分かってから作る"""
+    const = 2 ** prm.bits
+    bt = gr.top_block()
+    vit = isdbt.viterbi_decoder(0, const, prm.rate)
+    rsdec = isdbt.reed_solomon_dec_isdbt()
+    src = BitsSource(q)
+    src.set_min_output_buffer(256)
+    bt.connect(src, isdbt.bit_deinterleaver(MODE, 0, 1, const), vit, isdbt.byte_deinterleaver(),
+               isdbt.energy_descrambler(), rsdec, blocks.vector_to_stream(gr.sizeof_char, 188),
+               blocks.file_sink(gr.sizeof_char, a.output, False))
+    bt.connect((vit, 1), blocks.null_sink(gr.sizeof_float))
+    bt.connect((rsdec, 1), blocks.null_sink(gr.sizeof_float))
+    bt.keep = src               # Python のブロックは参照を持っておかないと消える
+    return bt
 
 
 class AirspyRawSource(gr.sync_block):
@@ -158,10 +197,10 @@ class AirspyRawSource(gr.sync_block):
 
 
 def lowpass_resampler(fs_in):
-    """fs_in → 1.016 Msps。セグメント 0(±216kHz)に折り返す成分だけを落とす短いフィルター"""
+    """fs_in → FS_OUT(6MHz なら 1.016 Msps)。セグメント 0(6MHz なら ±216kHz)に折り返す成分だけを落とす短いフィルター"""
     r = (FS_OUT / Fraction(int(fs_in))).limit_denominator(1000)
     fs_up = fs_in * r.numerator
-    taps = gr_filter.firdes.low_pass(r.numerator, fs_up, 525e3, 450e3, gr_window.WIN_HAMMING)
+    taps = gr_filter.firdes.low_pass(r.numerator, fs_up, 525e3 * BW, 450e3 * BW, gr_window.WIN_HAMMING)
     return gr_filter.rational_resampler_ccf(r.numerator, r.denominator, taps), r, len(taps)
 
 
@@ -194,9 +233,9 @@ else:
     s2f = blocks.short_to_float(1, 32768.0)
     decim1 = 3
     fs1 = fs_real / decim1
-    # fs/4 ずらした後、鏡像の端が fs1 で折り返してセグメント 0 に来ないよう fs1-300kHz より外を落とす
-    stop1 = fs1 - 350e3
-    taps1 = gr_filter.firdes.low_pass(1.0, fs_real, (300e3 + stop1) / 2, stop1 - 300e3, gr_window.WIN_BLACKMAN)
+    # fs/4 ずらした後、鏡像の端が fs1 で折り返してセグメント 0 に来ないよう fs1-350kHz より外を落とす
+    pass1, stop1 = 300e3 * BW, fs1 - 350e3 * BW
+    taps1 = gr_filter.firdes.low_pass(1.0, fs_real, (pass1 + stop1) / 2, stop1 - pass1, gr_window.WIN_BLACKMAN)
     # 目的の信号は実数サンプルの +fs/4 にある。-fs/4 側の像を 0Hz に移すと IQ と同じ向きになる
     xl = gr_filter.freq_xlating_fir_filter_fcf(decim1, taps1, -fs_real / 4, fs_real)
     rs, r, nt = lowpass_resampler(fs1)
@@ -208,18 +247,7 @@ dur = f"{a.seconds:g} 秒" if a.seconds else "Ctrl-C まで"
 log(f"{freq/1e6:.6f} MHz, {src_desc}, {dur} → {a.output}")
 rs.set_min_output_buffer(1 << 16)
 rx = OneSegBlock()
-rx.set_min_output_buffer(256)
-bit_di = isdbt.bit_deinterleaver(MODE, 0, 1, 4)          # 階層 A、1 セグメント、QPSK
-vit = isdbt.viterbi_decoder(0, 4, 1)                      # QPSK、符号化率 2/3
-byte_di = isdbt.byte_deinterleaver()
-energy = isdbt.energy_descrambler()
-rsdec = isdbt.reed_solomon_dec_isdbt()
-v2s = blocks.vector_to_stream(gr.sizeof_char, 188)
-sink = blocks.file_sink(gr.sizeof_char, a.output, False)
-
-tb.connect(*front, rx, bit_di, vit, byte_di, energy, rsdec, v2s, sink)
-tb.connect((vit, 1), blocks.null_sink(gr.sizeof_float))
-tb.connect((rsdec, 1), blocks.null_sink(gr.sizeof_float))
+tb.connect(*front, rx)
 
 stopping = False
 
@@ -237,21 +265,37 @@ signal.signal(signal.SIGTERM, stop)
 
 r0 = resource.getrusage(resource.RUSAGE_SELF)
 t0 = time.time()
+backend = error = None
 try:
     if dev is not None:
         dev.start()
     tb.start()
-    tb.wait()
+    waiter = threading.Thread(target=tb.wait, daemon=True)
+    waiter.start()
+    while waiter.is_alive() or (rx.params and not backend and not error):
+        waiter.join(0.05 if not backend else 0.5)
+        if rx.params and not backend and not error:
+            error = rx.params.unsupported()
+            if error:
+                tb.stop()
+            else:
+                backend = make_backend(rx.q, rx.params)
+                backend.start()
 finally:
     if dev is not None:
         dev.close()
         log(f"airspy: libairspy の取りこぼし {dev.dropped}、受け取り側で捨てた {dev.qdrop} サンプル")
+    if backend:
+        rx.q.put(None)
+        backend.wait()
 wall = time.time() - t0
 r1 = resource.getrusage(resource.RUSAGE_SELF)
 cpu = (r1.ru_utime - r0.ru_utime) + (r1.ru_stime - r0.ru_stime)
-sz = os.path.getsize(a.output) if os.path.exists(a.output) else 0
+if error:
+    sys.exit(f"受信できません: {error}({rx.params})")
+sz = os.path.getsize(a.output) if backend else 0
 st = rx.rx.stats
 print(f"終了: {wall:.1f} 秒, CPU {cpu:.1f} 秒, {sz/1024:.0f} KB → {a.output}, "
       f"フレーム {st['frames']}(ずれ {st['frame_miss']})", file=sys.stderr)
 if st["frames"] == 0:
-    sys.exit(1)
+    sys.exit("ワンセグの信号に同期できませんでした")

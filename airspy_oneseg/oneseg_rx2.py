@@ -4,54 +4,59 @@
 # This program is free software: you can redistribute it and/or modify it under the terms of the
 # GNU General Public License as published by the Free Software Foundation, either version 3 of the
 # License, or (at your option) any later version. See the LICENSE file for details.
-"""ワンセグ専用の狭帯域 OFDM 受信部 v2(まとめて処理する軽量版)。
+"""ワンセグ専用の狭帯域 OFDM 受信部(捕捉後の追従と復調)。
 
-oneseg_rx.py(v1)と同じ処理を、B シンボルずつ numpy でまとめて行う。
-さらに後段の frequency_deinterleaver → time_deinterleaver → symbol_demapper(QPSK)も中で行い、
-gr-isdbt の bit_deinterleaver にそのまま渡せる 384 バイト/シンボルを出す。
+B シンボルずつ numpy でまとめて処理する。gr-isdbt の frequency_deinterleaver → time_deinterleaver →
+symbol_demapper に当たる処理も中で行い、bit_deinterleaver にそのまま渡せる 384 バイト/シンボルを出す。
 
-入力: 1.015873 Msps(512/63/8 MHz)の複素ベースバンド。チャンネル中心が 0Hz。
+ガードインターバルは捕捉のときに、変調(QPSK / 16QAM)・符号化率・時間インターリーブは TMCC から決める。
+
+入力: 1.015873 Msps(512/63/8 MHz。帯域幅 8MHz の国では 8/6 倍)の複素ベースバンド。チャンネル中心が 0Hz。
 """
 import os
 import numpy as np
-from oneseg_rx import (NFFT, GI, NSYM, NCAR, TMCC_LOCAL, AC_LOCAL, PILOT, BIN, BIN_SIGNED,
-                       SP_POS, DATA_POS, H_GRID, SYNC_W0, OneSegRx)
+from oneseg_rx import (NFFT, GI_ALL, NCAR, TMCC_LOCAL, PILOT, BIN, BIN_SIGNED,
+                       SP_POS, DATA_POS, H_GRID, SYNC_W0, Acquisition, fft_advance)
+from tmcc import parse_tmcc, tmcc_parity_ok
 
 SYNC0 = int("".join(map(str, SYNC_W0)), 2)
 SYNC1 = int("".join(map(str, 1 - SYNC_W0)), 2)
 MASK16 = (1 << 16) - 1
 
-# 周波数方向の補間(3 本おきの 144 点 → 432 本)を行列で
-_W = np.zeros((len(H_GRID), NCAR), np.float32)
-for k in range(NCAR):
-    j = min(k // 3, len(H_GRID) - 1)
-    if k >= H_GRID[-1] or j + 1 >= len(H_GRID):
-        _W[len(H_GRID) - 1, k] = 1.0
-    else:
-        w = (k - H_GRID[j]) / 3.0
-        _W[j, k] = 1 - w
-        _W[j + 1, k] = w
-INTERP_W = _W
-# 行列の掛け算は OpenBLAS が複数スレッドを起こして重いので、添字と重みで直接補間する
+# 周波数方向の補間(3 本おきの 144 点 → 432 本)の添字と重み(行列の掛け算より軽い)
 _K = np.arange(NCAR)
 INTERP_J0 = np.minimum(_K // 3, len(H_GRID) - 1)
 INTERP_J1 = np.minimum(INTERP_J0 + 1, len(H_GRID) - 1)
 INTERP_WT = np.where(INTERP_J0 == INTERP_J1, 0.0, (_K - H_GRID[INTERP_J0]) / 3.0).astype(np.float32)
 # SP 位相 p のときの SP 位置(局所番号)が H_GRID の何番目か
 SP_GRID_IDX = [SP_POS[p] // 3 for p in range(4)]
+TH16 = 2 / np.sqrt(10)
 DATA_POS_ARR = np.stack(DATA_POS)             # (4, 384)
-TMCC_BIN = BIN[TMCC_LOCAL]
 
 PERM = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "freq_deint_perm_seg0.npy"))
 
 
 class OneSegRx2:
-    def __init__(self, B=16, I=4, adv=24, verbose=True, log=print):
+    def __init__(self, B=16, gi=None, verbose=True, log=print, on_params=None):
+        """gi: ガードインターバル 1/n の n(None なら自動)。on_params: 放送の設定が決まったときに呼ぶ関数"""
         self.B = B
-        self.adv = adv
+        self.on_params = on_params
+        self.params = None         # TMCC から読んだ設定(tmcc.TmccParams)
+        self.tmcc_bad = 0
+        self.warned = False
         self.verbose = verbose
         self.log = log
-        self.acq = OneSegRx(adv=adv, verbose=verbose, log=log)   # 捕捉は v1 の処理を使う
+        self.gi = gi
+        self.stats = dict(frames=0, frame_miss=0, cfo_updates=0, rot_rebuild=0, retry=0)
+        self._reset()
+        # 後段(セグメント 0 だけ)
+        self.t = 0
+        self.cols = np.arange(384)
+        self.tmcc_bits = []        # 表示用(フレーム同期時の 204 ビット)
+
+    def _reset(self):
+        """捕捉からやり直す状態にする"""
+        self.acq = Acquisition(gi=self.gi, verbose=self.verbose, log=self.log)
         self.state = "acq"
         self.buf = np.zeros(0, np.complex64)
         self.buf_start = 0
@@ -71,15 +76,14 @@ class OneSegRx2:
         self.tmcc_n = 0
         self.frame_idx = None
         self.n_sym = 0
-        self.stats = dict(frames=0, frame_miss=0, cfo_updates=0, rot_rebuild=0)
-        # 後段(セグメント 0 だけ)
-        mi = (5 * np.arange(384)) % 96
-        self.delay = I * (95 - mi)
+
+    def _set_params(self, prm):
+        self.params = prm
+        self.delay = prm.interleave * (95 - (5 * np.arange(384)) % 96)
         self.L = int(self.delay.max()) + 1
         self.ring = np.zeros((self.L, 384), np.complex64)
-        self.t = 0
-        self.cols = np.arange(384)
-        self.tmcc_bits = []        # 表示用(フレーム同期時の 204 ビット)
+        if self.on_params:
+            self.on_params(prm)
 
     # ---------- 入力と NCO ----------
     def _rotate(self, x):
@@ -98,20 +102,21 @@ class OneSegRx2:
         x = np.asarray(x, np.complex64)
         outs, fbs, base = [], [], 0
         if self.state == "acq":
-            # 捕捉は v1 の _acquire だけを使う(v1 の feed は捕捉後に追従まで進めてしまうので使わない)。
-            # 捕捉前は v1 の補正量が 0 なので、そのまま足せばよい
             a = self.acq
             a.buf = np.concatenate([a.buf, x])
-            while a.state == "acq":
-                if not a._acquire():
+            while True:
+                ok = a.acquire()
+                if ok is None:
+                    return np.zeros((0, 384), np.uint8), []
+                if ok:
                     break
-            if a.state != "track":
-                a._trim()
-                return np.zeros((0, 384), np.uint8), []
-            # 捕捉が済んだ: v1 の状態を引き継ぐ(バッファー・NCO・窓・SP 位相)
+            # 捕捉が済んだ: バッファー・NCO・窓・SP 位相を引き継ぐ
+            self.GI = GI_ALL[a.gi_n]
+            self.NSYM = NFFT + self.GI
+            self.adv = fft_advance(self.GI)
             self.buf, self.buf_start = a.buf, a.buf_start
             self.cfo_applied = a.cfo
-            self.nco_phase = a.nco_phase
+            self.nco_phase = 0.0       # acquire() は続きの入力の先頭で位相 0 になるようにそろえている
             self.win = a.win
             self.sp_phase = a.sp_phase
             self.state = "track"
@@ -125,7 +130,13 @@ class OneSegRx2:
             fbs.extend(base + i for i in fb)
             base += len(bits)
             outs.append(bits)
-        cut = int(self.win - 2 * NSYM - self.buf_start)
+            if self.frame_idx is None and self.n_sym > 204 * 10:
+                # 捕捉を誤ったらしい(10 フレームぶん待っても同期語が出ない): 捕捉からやり直す
+                self.log("[sync] フレーム同期できない → 捕捉からやり直す")
+                self.stats["retry"] += 1
+                self._reset()
+                return np.zeros((0, 384), np.uint8), []
+        cut = int(self.win - 2 * self.NSYM - self.buf_start)
         if cut > 0:
             self.buf = self.buf[cut:]
             self.buf_start += cut
@@ -135,7 +146,7 @@ class OneSegRx2:
 
     # ---------- B シンボルまとめて ----------
     def _batch(self):
-        B = self.B
+        B, GI, NSYM = self.B, self.GI, self.NSYM
         w0 = self.win - self.buf_start
         if w0 - (GI - self.adv) - 12 < 0:
             # 捕捉直後でガード先頭の前が足りない: 1 シンボル飛ばす
@@ -217,10 +228,11 @@ class OneSegRx2:
                     fb.append(int(keep.sum()))
             if frame_end:
                 if self.frame_idx is None:
+                    if not self._read_tmcc():
+                        continue
                     self.tmcc_bits = [(self.tmcc_reg >> (203 - i)) & 1 for i in range(204)]
                     if self.verbose:
                         self.log(f"[sync] TMCC フレーム同期 (symbol {self.n_sym})")
-                        self._tmcc_info()
                     self.frame_idx = 203
                     self.stats["frames"] += 1
                     if (p[b] + 1) % 4 != 0:
@@ -232,6 +244,7 @@ class OneSegRx2:
                         self.log(f"[sync] フレーム位置がずれた ({self.frame_idx}) → 合わせ直す")
                     self.frame_idx = 203
                 self.stats["frames"] += 1
+                self._check_tmcc_change()
                 if (p[b] + 1) % 4 != 0:
                     fix_phase = (b, 0)
             if self.frame_idx is not None and self.Hfilled.all():
@@ -256,25 +269,41 @@ class OneSegRx2:
         dp = DATA_POS_ARR[p[sel]]                               # (n, 384)
         rows = np.arange(len(sel))[:, None]
         Y = X[sel][rows, dp] / Hf[sel][rows, dp]
-        # 後段: 周波数デインターリーブ → 時間デインターリーブ → QPSK 判定
+        # 後段: 周波数デインターリーブ → 時間デインターリーブ → 硬判定
         Yp = Y[:, PERM]
         out = np.empty((len(sel), 384), np.uint8)
         for j in range(len(sel)):
             self.ring[self.t % self.L] = Yp[j]
             z = self.ring[(self.t - self.delay) % self.L, self.cols]
-            out[j] = ((z.real < 0).astype(np.uint8) << 1) | (z.imag < 0)
+            bits = ((z.real < 0).astype(np.uint8) << 1) | (z.imag < 0)
+            if self.params.bits == 4:      # 16QAM
+                bits = (bits << 2) | ((np.abs(z.real) < TH16).astype(np.uint8) << 1) | (np.abs(z.imag) < TH16)
+            out[j] = bits
             self.t += 1
         return out, fb
 
-    def _tmcc_info(self):
-        b = self.tmcc_bits
+    def _reg_bits(self):
+        return [(self.tmcc_reg >> (203 - i)) & 1 for i in range(204)]
 
-        def bits(a, n):
-            v = 0
-            for i in range(a, a + n):
-                v = (v << 1) | b[i]
-            return v
-        mod = {0: "DQPSK", 1: "QPSK", 2: "16QAM", 3: "64QAM", 7: "unused"}
-        cr = {0: "1/2", 1: "2/3", 2: "3/4", 3: "5/6", 4: "7/8", 7: "unused"}
-        self.log(f"[tmcc] partial={bits(27,1)} layerA: {mod.get(bits(28,3),'?')} {cr.get(bits(31,3),'?')} "
-                 f"TI={bits(34,3)} seg={bits(37,4)}")
+    def _read_tmcc(self):
+        """最初のフレーム同期で TMCC を読み、設定を決める。誤りがあれば次のフレームまで待つ(8 フレームまで)"""
+        b = self._reg_bits()
+        if not tmcc_parity_ok(b):
+            self.tmcc_bad += 1
+            if self.tmcc_bad < 8:
+                return False
+            self.log("[tmcc] 誤りのない TMCC を受けられない。読めた値のまま進む")
+        prm = parse_tmcc(b)
+        if self.verbose:
+            self.log(f"[tmcc] {prm}")
+        self._set_params(prm)
+        return True
+
+    def _check_tmcc_change(self):
+        """受信中に放送の設定が変わったら知らせる(切り替えには対応していない)"""
+        if self.warned:
+            return
+        b = self._reg_bits()
+        if tmcc_parity_ok(b) and parse_tmcc(b) != self.params:
+            self.warned = True
+            self.log(f"[tmcc] 放送の設定が変わった: {parse_tmcc(b)}。受信をやり直してください")
