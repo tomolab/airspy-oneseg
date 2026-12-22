@@ -139,7 +139,7 @@ On a Core i5-7500 (power-saving governor, other work running), CPU use averaged 
 
 The table above was measured with the version before it was cleaned up for publication. The current version, which detects the settings automatically, received channels 21–27 for 20 seconds to 5 minutes each with no lost packets. On channel 16, which is weak, one of two 5-minute runs lost nothing and the other lost 7 of about 82,800 packets. The 5-minute capture without losses was also processed with the version before automatic detection, and the output was identical.
 
-gr-isdbt silently discards packets it cannot correct, without setting the TEI flag, so TEI says nothing about reception quality. `tools/tscheck.py` therefore computes the number of lost packets from the clock reference in the broadcast.
+gr-isdbt silently discards packets it cannot correct, without setting the TEI flag, so TEI says nothing about reception quality. `tools/tscheck.py` therefore computes the number of lost packets from the clock reference in the broadcast. This is only correct for the TS as received: if a service was extracted or null packets were removed, the removed packets are counted as lost too.
 
 ## Limitations
 
