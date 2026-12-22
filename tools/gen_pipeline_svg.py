@@ -13,19 +13,19 @@ FONT = "'Hiragino Sans','Noto Sans CJK JP','Noto Sans JP','Yu Gothic',Meiryo,'Se
 # (見出し, 補足, 色, [処理の箱(改行は |)], 次へ渡すデータ)
 JA = ("Airspy Mini から TS までの処理の流れ", [
     ("Airspy Mini", "libairspy から直接読む", "#5b6472", [], "実数 int16、6 Msps"),
-    ("前段", "GNU Radio。狭い帯域だけを取り出す", "#1f6feb",
+    ("前段", "GNU Radio。狭い帯域だけを取り出す(数値は 6MHz 幅の場合)", "#1f6feb",
      ["fs/4 ずらす", "1/3 に間引く|(2 Msps)", "32/63 に変換|(1.016 Msps)"], "複素、1.016 Msps"),
-    ("OFDM 受信", "numpy。セグメント 0 だけを処理", "#b35900",
-     ["同期", "1024 点 FFT", "TMCC|フレーム同期", "等化", "デインター|リーブ", "判定"], "判定したビット"),
+    ("OFDM 受信", "numpy。セグメント 0 だけを処理。放送の設定は自動で判別", "#b35900",
+     ["同期|(GI を判別)", "1024 点 FFT", "TMCC で|設定を判別", "等化", "デインター|リーブ", "判定"], "判定したビット"),
     ("誤り訂正", "gr-isdbt", "#1a7f37",
      ["ビットデイン|ターリーブ", "ビタビ復号", "バイトデイン|ターリーブ", "エネルギー|逆拡散", "RS 復号"], "188 バイトのパケット"),
     ("TS ファイル", "映像 H.264、音声 HE-AAC、字幕", "#5b6472", [], None)])
 EN = ("Processing flow from the Airspy Mini to the TS file", [
     ("Airspy Mini", "read directly through libairspy", "#5b6472", [], "real int16, 6 Msps"),
-    ("Front end", "GNU Radio: extracts only the narrow band", "#1f6feb",
+    ("Front end", "GNU Radio: extracts only the narrow band (figures for 6 MHz channels)", "#1f6feb",
      ["Shift by fs/4", "Decimate by 3|(2 Msps)", "Resample 32/63|(1.016 Msps)"], "complex, 1.016 Msps"),
-    ("OFDM receiver", "numpy: segment 0 only", "#b35900",
-     ["Sync", "1024-point|FFT", "TMCC|frame sync", "Equalizer", "Deinterleaver", "Demapper"], "decided bits"),
+    ("OFDM receiver", "numpy: segment 0 only, broadcast settings detected automatically", "#b35900",
+     ["Sync|(detects GI)", "1024-point|FFT", "TMCC|(settings)", "Equalizer", "Deinterleaver", "Demapper"], "decided bits"),
     ("Error correction", "gr-isdbt", "#1a7f37",
      ["Bit|deinterleaver", "Viterbi|decoder", "Byte|deinterleaver", "Energy|descrambler", "RS decoder"], "188-byte packets"),
     ("TS file", "H.264 video, HE-AAC audio, captions", "#5b6472", [], None)])

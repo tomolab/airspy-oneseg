@@ -6,7 +6,7 @@
 <path d="M440.0 78v32m-6 -7l6 7l6 -7" fill="none" stroke="#57606a" stroke-width="2"/>
 <text x="456.0" y="99" font-size="14" fill="#1f2328">real int16, 6 Msps</text>
 <rect x="30" y="114" width="820" height="122" rx="8" fill="#fff" stroke="#1f6feb" stroke-width="1.5"/>
-<text x="48" y="145"><tspan font-size="18" font-weight="700" fill="#1f6feb">Front end</tspan><tspan dx="14" font-size="14" fill="#57606a">GNU Radio: extracts only the narrow band</tspan></text>
+<text x="48" y="145"><tspan font-size="18" font-weight="700" fill="#1f6feb">Front end</tspan><tspan dx="14" font-size="14" fill="#57606a">GNU Radio: extracts only the narrow band (figures for 6 MHz channels)</tspan></text>
 <rect x="48.0" y="162" width="245.3" height="56" rx="5" fill="#1f6feb" fill-opacity="0.1"/>
 <text x="170.7" y="195.0" font-size="14" text-anchor="middle" fill="#1f2328">Shift by fs/4</text>
 <path d="M297.3 190.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1f6feb" stroke-width="1.5"/>
@@ -20,9 +20,10 @@
 <path d="M440.0 240v32m-6 -7l6 7l6 -7" fill="none" stroke="#57606a" stroke-width="2"/>
 <text x="456.0" y="261" font-size="14" fill="#1f2328">complex, 1.016 Msps</text>
 <rect x="30" y="276" width="820" height="122" rx="8" fill="#fff" stroke="#b35900" stroke-width="1.5"/>
-<text x="48" y="307"><tspan font-size="18" font-weight="700" fill="#b35900">OFDM receiver</tspan><tspan dx="14" font-size="14" fill="#57606a">numpy: segment 0 only</tspan></text>
+<text x="48" y="307"><tspan font-size="18" font-weight="700" fill="#b35900">OFDM receiver</tspan><tspan dx="14" font-size="14" fill="#57606a">numpy: segment 0 only, broadcast settings detected automatically</tspan></text>
 <rect x="48.0" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
-<text x="103.3" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Sync</text>
+<text x="103.3" y="347.5" font-size="14" text-anchor="middle" fill="#1f2328">Sync</text>
+<text x="103.3" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">(detects GI)</text>
 <path d="M162.7 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
 <rect x="182.7" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
 <text x="238.0" y="347.5" font-size="14" text-anchor="middle" fill="#1f2328">1024-point</text>
@@ -30,7 +31,7 @@
 <path d="M297.3 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
 <rect x="317.3" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
 <text x="372.7" y="347.5" font-size="14" text-anchor="middle" fill="#1f2328">TMCC</text>
-<text x="372.7" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">frame sync</text>
+<text x="372.7" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">(settings)</text>
 <path d="M432.0 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
 <rect x="452.0" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
 <text x="507.3" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Equalizer</text>

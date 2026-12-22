@@ -12,7 +12,7 @@ A tool that receives 1seg (ISDB-T partial reception, the mobile service of Japan
 
 ## How it works
 
-![Processing flow from the Airspy Mini to the TS file: the front end converts to 1.016 Msps, the OFDM receiver handles segment 0 only, and gr-isdbt does error correction](docs/pipeline.en.svg)
+![Processing flow from the Airspy Mini to the TS file: the front end converts to 1.016 Msps, the OFDM receiver handles segment 0 only and detects the broadcast settings, and gr-isdbt does error correction](docs/pipeline.en.svg)
 
 A full-band receiver runs an 8192-point FFT at 8.127 Msps. Keeping the carrier spacing (about 992 Hz) unchanged, this tool runs at 1/8 of that rate with a 1024-point FFT. See [docs/TECHNICAL.en.md](docs/TECHNICAL.en.md) for details.
 
