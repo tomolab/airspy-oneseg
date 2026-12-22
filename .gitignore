@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.ts
+*.bin
+*.cf32
+*.iq

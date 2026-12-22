@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 tomolab
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version. See the LICENSE file for details.
+"""Airspy Mini でワンセグ(ISDB-T 部分受信、セグメント 0)を受信し、TS に保存する。
+
+  python3 oneseg_record.py --serial 0x0123456789abcdef --ch 27 --seconds 60 -o ch27.ts
+
+流れ:
+  libairspy(実数 int16、6 Msps)→ fs/4 ずらして 1/3 に間引く(2 Msps)→ 32/63 に変換(1.016 Msps)
+  → OneSegRx2(1024 点 FFT でセグメント 0 だけを同期・等化・TMCC 同期・デインターリーブ・QPSK 判定)
+  → gr-isdbt の bit_deinterleaver → viterbi_decoder → byte_deinterleaver → energy_descrambler
+  → reed_solomon_dec_isdbt → TS
+
+- Airspy はシリアル番号で開く(airspy_open_sn)。番号を省くことはできない
+- ONESEG_PROTECT_SERIALS(カンマ区切り)に書いたシリアルは開かない
+- --raw-file / --iq-file で、Airspy の代わりにファイルを読む(試験用)
+"""
+import os
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # numpy でスレッドを増やさない
+import argparse, resource, signal, sys, time
+from fractions import Fraction
+import numpy as np
+from gnuradio import gr, blocks, filter as gr_filter
+from gnuradio.fft import window as gr_window
+from gnuradio import isdbt
+import pmt
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "airspy_oneseg"))
+from oneseg_rx2 import OneSegRx2
+
+MODE = 3
+CPS = 384                      # セグメント 0 のデータキャリア数
+VLEN = 13 * CPS                # gr-isdbt のブロックが受け取るベクトル長
+MIN_CHUNK = 8 * 1152           # まとめて処理する最小の長さ(約 9ms)
+FS_OUT = Fraction(512_000_000, 63 * 8)   # 1.015873 Msps(全帯域 8.127 Msps の 1/8)
+SETTLE_S = 0.5                 # 受信開始直後のこの秒数は捨てる
+
+ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+ap.add_argument("--serial", default=os.environ.get("ONESEG_SERIAL"),
+                help="Airspy のシリアル番号(16 進)。環境変数 ONESEG_SERIAL でもよい")
+g = ap.add_mutually_exclusive_group(required=True)
+g.add_argument("--ch", type=int, help="UHF チャンネル(13〜62)")
+g.add_argument("--freq", type=float, help="中心周波数 [Hz](--ch の代わり)")
+ap.add_argument("--seconds", type=float, help="録る秒数。省くと Ctrl-C(SIGINT/SIGTERM)まで")
+ap.add_argument("--lna", type=int, default=10, help="LNA ゲイン 0〜14(既定 10)")
+ap.add_argument("--mix", type=int, default=10, help="ミキサーゲイン 0〜15(既定 10)")
+ap.add_argument("--vga", type=int, default=8, help="VGA ゲイン 0〜15(既定 8)")
+ap.add_argument("--raw-file", help="試験用: Airspy の実数 int16(6 Msps)を記録したファイルを読む")
+ap.add_argument("--iq-file", help="試験用: 複素 float32 の IQ ファイル(--iq-rate、チャンネル中心が 0Hz)を読む")
+ap.add_argument("--iq-rate", type=float, default=3e6, help="--iq-file のサンプルレート(既定 3e6)")
+ap.add_argument("-q", "--quiet", action="store_true", help="同期などの表示を出さない")
+ap.add_argument("-o", "--output", required=True, help="出力する TS ファイル")
+a = ap.parse_args()
+
+FILE_MODE = bool(a.iq_file or a.raw_file)
+RAW_RATE = 3e6                 # airspy_set_samplerate に渡す値(実数では 6 Msps)
+
+if a.seconds is not None and a.seconds <= 0:
+    sys.exit("--seconds は正の数で")
+if a.ch is not None:
+    if not 13 <= a.ch <= 62:
+        sys.exit("--ch は 13〜62")
+    freq = 473.142857e6 + (a.ch - 13) * 6e6
+else:
+    freq = a.freq
+
+serial = None
+if not FILE_MODE:
+    from airspy_raw import AirspyRaw, parse_serial, protected_serials
+    if not a.serial:
+        sys.exit("--serial(または ONESEG_SERIAL)で Airspy のシリアル番号を指定してください")
+    try:
+        serial = parse_serial(a.serial)
+    except ValueError:
+        sys.exit(f"シリアル番号が読めません: {a.serial}")
+    if serial in protected_serials():
+        sys.exit(f"シリアル {serial:016x} は ONESEG_PROTECT_SERIALS で保護されています")
+
+
+def log(m):
+    if not a.quiet:
+        print(m, file=sys.stderr, flush=True)
+
+
+class OneSegBlock(gr.basic_block):
+    """複素ストリーム(1.016 Msps)→ 13×384 バイトのベクトル(先頭 384 バイトがセグメント 0 の QPSK 判定結果。
+    gr-isdbt symbol_demapper の出力ポート 0 と同じ並び)+ frame_begin タグ。bit_deinterleaver にそのまま渡す"""
+
+    def __init__(self):
+        gr.basic_block.__init__(self, name="oneseg_narrow_rx",
+                                in_sig=[np.complex64], out_sig=[(np.uint8, VLEN)])
+        self.rx = OneSegRx2(log=log, verbose=not a.quiet)
+        self.pend = np.zeros((0, CPS), np.uint8)
+        self.pend_fb = []          # pend の中での frame_begin の位置
+        self.key = pmt.intern("frame_begin")
+        self.val = pmt.from_long(0xaa)
+
+    def forecast(self, noutput_items, ninputs):
+        # ファイル入力で出しきれていない分があるときは、入力がなくても呼んでもらう
+        # (ライブで 0 を返すと空回りしやすい)
+        if len(self.pend) and FILE_MODE:
+            return [0]
+        return [MIN_CHUNK]
+
+    def general_work(self, input_items, output_items):
+        inp = input_items[0]
+        # ファイル入力のときだけ、出しきれていない分が多ければ新しい入力を読まない
+        if len(inp) and (not FILE_MODE or len(self.pend) < 64):
+            inp = inp[:65536]
+            bits, fb = self.rx.feed(inp)
+            self.consume(0, len(inp))
+            if len(bits):
+                self.pend_fb += [len(self.pend) + f for f in fb]
+                self.pend = np.concatenate([self.pend, bits])
+        out = output_items[0]
+        n = min(len(out), len(self.pend))
+        if n == 0:
+            return 0
+        base = self.nitems_written(0)
+        out[:n, CPS:] = 0
+        out[:n, :CPS] = self.pend[:n]
+        for f in self.pend_fb:
+            if f < n:
+                self.add_item_tag(0, base + f, self.key, self.val)
+        self.pend_fb = [f - n for f in self.pend_fb if f >= n]
+        self.pend = self.pend[n:]
+        return n
+
+
+class AirspyRawSource(gr.sync_block):
+    """AirspyRaw のキューから実数 int16 を出すソース"""
+
+    def __init__(self, dev, skip=0):
+        gr.sync_block.__init__(self, name="airspy_raw_source", in_sig=None, out_sig=[np.int16])
+        self.dev = dev
+        self.left = np.zeros(0, np.int16)
+        self.skip = skip     # 受信開始直後は出力が落ち着かないので捨てる(弱い局で同期を誤る)
+
+    def work(self, input_items, output_items):
+        out = output_items[0]
+        while len(self.left) == 0:
+            try:
+                self.left = self.dev.read(timeout=0.5)
+            except Exception:
+                return 0
+            if self.skip > 0:
+                k = min(self.skip, len(self.left))
+                self.skip -= k
+                self.left = self.left[k:]
+        n = min(len(out), len(self.left))
+        out[:n] = self.left[:n]
+        self.left = self.left[n:]
+        return n
+
+
+def lowpass_resampler(fs_in):
+    """fs_in → 1.016 Msps。セグメント 0(±216kHz)に折り返す成分だけを落とす短いフィルター"""
+    r = (FS_OUT / Fraction(int(fs_in))).limit_denominator(1000)
+    fs_up = fs_in * r.numerator
+    taps = gr_filter.firdes.low_pass(r.numerator, fs_up, 525e3, 450e3, gr_window.WIN_HAMMING)
+    return gr_filter.rational_resampler_ccf(r.numerator, r.denominator, taps), r, len(taps)
+
+
+tb = gr.top_block()
+dev = None
+if a.iq_file:
+    src = blocks.file_source(gr.sizeof_gr_complex, a.iq_file, False)
+    front = [src]
+    if a.seconds:
+        front.append(blocks.head(gr.sizeof_gr_complex, int(a.iq_rate * a.seconds)))
+    rs, r, nt = lowpass_resampler(a.iq_rate)
+    front.append(rs)
+    src_desc = f"IQ ファイル {a.iq_file}"
+else:
+    fs_real = 2 * RAW_RATE
+    if a.raw_file:
+        src = blocks.file_source(gr.sizeof_short, a.raw_file, False)
+        src_desc = f"raw ファイル {a.raw_file}"
+    else:
+        dev = AirspyRaw(serial, freq, rate=RAW_RATE, lna=a.lna, mix=a.mix, vga=a.vga)
+        src = AirspyRawSource(dev, skip=int(fs_real * SETTLE_S))
+        src_desc = f"Airspy {serial:016x}, gain {a.lna}/{a.mix}/{a.vga}"
+    front = [src]
+    if a.seconds:
+        h = blocks.head(gr.sizeof_short, int(fs_real * a.seconds))
+        h.set_min_output_buffer(1 << 23)       # 約 1.4 秒ぶん
+        front.append(h)
+    else:
+        src.set_min_output_buffer(1 << 23)
+    s2f = blocks.short_to_float(1, 32768.0)
+    decim1 = 3
+    fs1 = fs_real / decim1
+    # fs/4 ずらした後、鏡像の端が fs1 で折り返してセグメント 0 に来ないよう fs1-300kHz より外を落とす
+    stop1 = fs1 - 350e3
+    taps1 = gr_filter.firdes.low_pass(1.0, fs_real, (300e3 + stop1) / 2, stop1 - 300e3, gr_window.WIN_BLACKMAN)
+    # 目的の信号は実数サンプルの +fs/4 にある。-fs/4 側の像を 0Hz に移すと IQ と同じ向きになる
+    xl = gr_filter.freq_xlating_fir_filter_fcf(decim1, taps1, -fs_real / 4, fs_real)
+    rs, r, nt = lowpass_resampler(fs1)
+    front += [s2f, xl, rs]
+    log(f"前段: 実数 {fs_real/1e6:g} Msps → fs/4 シフト・{len(taps1)} taps・1/{decim1} → "
+        f"{fs1/1e6:g} Msps → {r.numerator}/{r.denominator}({nt} taps)→ {float(FS_OUT)/1e6:.6f} Msps")
+
+dur = f"{a.seconds:g} 秒" if a.seconds else "Ctrl-C まで"
+log(f"{freq/1e6:.6f} MHz, {src_desc}, {dur} → {a.output}")
+rs.set_min_output_buffer(1 << 16)
+rx = OneSegBlock()
+rx.set_min_output_buffer(256)
+bit_di = isdbt.bit_deinterleaver(MODE, 0, 1, 4)          # 階層 A、1 セグメント、QPSK
+vit = isdbt.viterbi_decoder(0, 4, 1)                      # QPSK、符号化率 2/3
+byte_di = isdbt.byte_deinterleaver()
+energy = isdbt.energy_descrambler()
+rsdec = isdbt.reed_solomon_dec_isdbt()
+v2s = blocks.vector_to_stream(gr.sizeof_char, 188)
+sink = blocks.file_sink(gr.sizeof_char, a.output, False)
+
+tb.connect(*front, rx, bit_di, vit, byte_di, energy, rsdec, v2s, sink)
+tb.connect((vit, 1), blocks.null_sink(gr.sizeof_float))
+tb.connect((rsdec, 1), blocks.null_sink(gr.sizeof_float))
+
+stopping = False
+
+
+def stop(sig, frm):
+    global stopping
+    if not stopping:
+        stopping = True
+        print("\n止めています...", file=sys.stderr)
+        tb.stop()
+
+
+signal.signal(signal.SIGINT, stop)
+signal.signal(signal.SIGTERM, stop)
+
+r0 = resource.getrusage(resource.RUSAGE_SELF)
+t0 = time.time()
+try:
+    if dev is not None:
+        dev.start()
+    tb.start()
+    tb.wait()
+finally:
+    if dev is not None:
+        dev.close()
+        log(f"airspy: libairspy の取りこぼし {dev.dropped}、受け取り側で捨てた {dev.qdrop} サンプル")
+wall = time.time() - t0
+r1 = resource.getrusage(resource.RUSAGE_SELF)
+cpu = (r1.ru_utime - r0.ru_utime) + (r1.ru_stime - r0.ru_stime)
+sz = os.path.getsize(a.output) if os.path.exists(a.output) else 0
+st = rx.rx.stats
+print(f"終了: {wall:.1f} 秒, CPU {cpu:.1f} 秒, {sz/1024:.0f} KB → {a.output}, "
+      f"フレーム {st['frames']}(ずれ {st['frame_miss']})", file=sys.stderr)
+if st["frames"] == 0:
+    sys.exit(1)
