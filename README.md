@@ -8,6 +8,8 @@ Airspy Mini で日本の地上デジタル放送のワンセグ(ISDB-T 部分受
 - Airspy Mini を libairspy から直接読みます(SoapySDR や gr-osmosdr は使いません)
 - Airspy はシリアル番号で開きます。ほかの用途で使っている Airspy を誤って開かないよう、開かないシリアルを指定することもできます
 
+[Claude Code](https://claude.com/claude-code) を使って作りました。
+
 [English](README.en.md)
 
 ## しくみ
@@ -151,6 +153,10 @@ gr-isdbt は、誤り訂正しきれなかったパケットを印(TEI)を付け
 
 - 録った TS には放送の内容がそのまま入っています。著作権法の範囲で、私的に使ってください
 - 受信した放送をインターネットなどで配ることはしないでください
+
+## 開発について
+
+このツールは、[Claude Code](https://claude.com/claude-code)(Anthropic の AI コーディングツール)を使って作りました。コード、試験、ドキュメントは、作者の指示と確認のもとで Claude Code が書いています。実際の放送での動作は、作者の環境で確かめました(「確かめたこと」を見てください)。
 
 ## ライセンス
 

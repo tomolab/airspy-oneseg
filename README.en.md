@@ -10,6 +10,8 @@ A tool that receives 1seg (ISDB-T partial reception, the mobile service of Japan
 - Reads the Airspy Mini directly through libairspy (no SoapySDR or gr-osmosdr)
 - Opens the Airspy by serial number. You can also list serial numbers that must never be opened, so an Airspy used by another application is not grabbed by mistake
 
+Built with [Claude Code](https://claude.com/claude-code).
+
 ## How it works
 
 ![Processing flow from the Airspy Mini to the TS file: the front end converts to 1.016 Msps, the OFDM receiver handles segment 0 only and detects the broadcast settings, and gr-isdbt does error correction](docs/pipeline.en.svg)
@@ -153,6 +155,10 @@ gr-isdbt silently discards packets it cannot correct, without setting the TEI fl
 
 - Recorded TS files contain broadcast content as is. Use them privately, within the limits of copyright law
 - Do not redistribute received broadcasts over the internet or elsewhere
+
+## How this was made
+
+This tool was built with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding tool. Claude Code wrote the code, tests and documentation under the author's direction and review. Operation with real broadcasts was checked in the author's environment (see "Test results").
 
 ## License
 
