@@ -12,13 +12,7 @@ Airspy Mini で日本の地上デジタル放送のワンセグ(ISDB-T 部分受
 
 ## しくみ
 
-```
-Airspy Mini(実数 int16、6 Msps)
-  → fs/4 ずらして 1/3 に間引く(2 Msps)→ 32/63 に変換(1.016 Msps)
-  → セグメント 0 だけの OFDM 受信(1024 点 FFT。同期・等化・TMCC・デインターリーブ・QPSK 判定)
-  → gr-isdbt(ビットデインターリーブ → ビタビ → バイトデインターリーブ → エネルギー逆拡散 → RS 復号)
-  → TS(188 バイトのパケット)
-```
+![Airspy Mini から TS までの処理の流れ: 前段で 1.016 Msps に変換し、OFDM 受信でセグメント 0 だけを処理し、gr-isdbt で誤り訂正して TS にする](docs/pipeline.svg)
 
 全帯域を処理する場合は 8.127 Msps で 8192 点 FFT を回しますが、キャリア間隔(約 992Hz)はそのままにして 1/8 のレート・1024 点 FFT にしています。詳しくは [docs/TECHNICAL.md](docs/TECHNICAL.md) を見てください。
 

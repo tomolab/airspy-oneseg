@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 674" width="880" height="674" role="img" font-family="'Hiragino Sans','Noto Sans CJK JP','Noto Sans JP','Yu Gothic',Meiryo,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Processing flow from the Airspy Mini to the TS file</title>
+<rect width="880" height="674" rx="10" fill="#f6f8fa"/>
+<rect x="30" y="24" width="820" height="50" rx="8" fill="#fff" stroke="#5b6472" stroke-width="1.5"/>
+<text x="48" y="55"><tspan font-size="18" font-weight="700" fill="#5b6472">Airspy Mini</tspan><tspan dx="14" font-size="14" fill="#57606a">read directly through libairspy</tspan></text>
+<path d="M440.0 78v32m-6 -7l6 7l6 -7" fill="none" stroke="#57606a" stroke-width="2"/>
+<text x="456.0" y="99" font-size="14" fill="#1f2328">real int16, 6 Msps</text>
+<rect x="30" y="114" width="820" height="122" rx="8" fill="#fff" stroke="#1f6feb" stroke-width="1.5"/>
+<text x="48" y="145"><tspan font-size="18" font-weight="700" fill="#1f6feb">Front end</tspan><tspan dx="14" font-size="14" fill="#57606a">GNU Radio: extracts only the narrow band</tspan></text>
+<rect x="48.0" y="162" width="245.3" height="56" rx="5" fill="#1f6feb" fill-opacity="0.1"/>
+<text x="170.7" y="195.0" font-size="14" text-anchor="middle" fill="#1f2328">Shift by fs/4</text>
+<path d="M297.3 190.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1f6feb" stroke-width="1.5"/>
+<rect x="317.3" y="162" width="245.3" height="56" rx="5" fill="#1f6feb" fill-opacity="0.1"/>
+<text x="440.0" y="185.5" font-size="14" text-anchor="middle" fill="#1f2328">Decimate by 3</text>
+<text x="440.0" y="204.5" font-size="14" text-anchor="middle" fill="#1f2328">(2 Msps)</text>
+<path d="M566.7 190.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1f6feb" stroke-width="1.5"/>
+<rect x="586.7" y="162" width="245.3" height="56" rx="5" fill="#1f6feb" fill-opacity="0.1"/>
+<text x="709.3" y="185.5" font-size="14" text-anchor="middle" fill="#1f2328">Resample 32/63</text>
+<text x="709.3" y="204.5" font-size="14" text-anchor="middle" fill="#1f2328">(1.016 Msps)</text>
+<path d="M440.0 240v32m-6 -7l6 7l6 -7" fill="none" stroke="#57606a" stroke-width="2"/>
+<text x="456.0" y="261" font-size="14" fill="#1f2328">complex, 1.016 Msps</text>
+<rect x="30" y="276" width="820" height="122" rx="8" fill="#fff" stroke="#b35900" stroke-width="1.5"/>
+<text x="48" y="307"><tspan font-size="18" font-weight="700" fill="#b35900">OFDM receiver</tspan><tspan dx="14" font-size="14" fill="#57606a">numpy: segment 0 only</tspan></text>
+<rect x="48.0" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
+<text x="103.3" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Sync</text>
+<path d="M162.7 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
+<rect x="182.7" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
+<text x="238.0" y="347.5" font-size="14" text-anchor="middle" fill="#1f2328">1024-point</text>
+<text x="238.0" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">FFT</text>
+<path d="M297.3 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
+<rect x="317.3" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
+<text x="372.7" y="347.5" font-size="14" text-anchor="middle" fill="#1f2328">TMCC</text>
+<text x="372.7" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">frame sync</text>
+<path d="M432.0 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
+<rect x="452.0" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
+<text x="507.3" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Equalizer</text>
+<path d="M566.7 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
+<rect x="586.7" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
+<text x="642.0" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Deinterleaver</text>
+<path d="M701.3 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
+<rect x="721.3" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
+<text x="776.7" y="347.5" font-size="14" text-anchor="middle" fill="#1f2328">QPSK</text>
+<text x="776.7" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">demapper</text>
+<path d="M440.0 402v32m-6 -7l6 7l6 -7" fill="none" stroke="#57606a" stroke-width="2"/>
+<text x="456.0" y="423" font-size="14" fill="#1f2328">decided bits</text>
+<rect x="30" y="438" width="820" height="122" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="48" y="469"><tspan font-size="18" font-weight="700" fill="#1a7f37">Error correction</tspan><tspan dx="14" font-size="14" fill="#57606a">gr-isdbt</tspan></text>
+<rect x="48.0" y="486" width="137.6" height="56" rx="5" fill="#1a7f37" fill-opacity="0.1"/>
+<text x="116.8" y="509.5" font-size="14" text-anchor="middle" fill="#1f2328">Bit</text>
+<text x="116.8" y="528.5" font-size="14" text-anchor="middle" fill="#1f2328">deinterleaver</text>
+<path d="M189.6 514.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="209.6" y="486" width="137.6" height="56" rx="5" fill="#1a7f37" fill-opacity="0.1"/>
+<text x="278.4" y="509.5" font-size="14" text-anchor="middle" fill="#1f2328">Viterbi</text>
+<text x="278.4" y="528.5" font-size="14" text-anchor="middle" fill="#1f2328">decoder</text>
+<path d="M351.2 514.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="371.2" y="486" width="137.6" height="56" rx="5" fill="#1a7f37" fill-opacity="0.1"/>
+<text x="440.0" y="509.5" font-size="14" text-anchor="middle" fill="#1f2328">Byte</text>
+<text x="440.0" y="528.5" font-size="14" text-anchor="middle" fill="#1f2328">deinterleaver</text>
+<path d="M512.8 514.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="532.8" y="486" width="137.6" height="56" rx="5" fill="#1a7f37" fill-opacity="0.1"/>
+<text x="601.6" y="509.5" font-size="14" text-anchor="middle" fill="#1f2328">Energy</text>
+<text x="601.6" y="528.5" font-size="14" text-anchor="middle" fill="#1f2328">descrambler</text>
+<path d="M674.4 514.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="694.4" y="486" width="137.6" height="56" rx="5" fill="#1a7f37" fill-opacity="0.1"/>
+<text x="763.2" y="519.0" font-size="14" text-anchor="middle" fill="#1f2328">RS decoder</text>
+<path d="M440.0 564v32m-6 -7l6 7l6 -7" fill="none" stroke="#57606a" stroke-width="2"/>
+<text x="456.0" y="585" font-size="14" fill="#1f2328">188-byte packets</text>
+<rect x="30" y="600" width="820" height="50" rx="8" fill="#fff" stroke="#5b6472" stroke-width="1.5"/>
+<text x="48" y="631"><tspan font-size="18" font-weight="700" fill="#5b6472">TS file</tspan><tspan dx="14" font-size="14" fill="#57606a">H.264 video, HE-AAC audio, captions</tspan></text>
+</svg>
