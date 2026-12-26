@@ -11,9 +11,9 @@
 
 流れ:
   libairspy(実数 int16、6 Msps)→ fs/4 ずらして 1/3 に間引く(2 Msps)→ 32/63 に変換(1.016 Msps)
-  → OneSegRx2(1024 点 FFT でセグメント 0 だけを同期・等化・TMCC 同期・デインターリーブ・判定)
-  → gr-isdbt の bit_deinterleaver → viterbi_decoder → byte_deinterleaver → energy_descrambler
-  → reed_solomon_dec_isdbt → TS
+  → OneSegRx2(1024 点 FFT でセグメント 0 だけを同期・チャネル推定・TMCC 同期・デインターリーブ・軟判定)
+  → SoftFramer(ビットデインターリーブ・デパンクチャ)→ GNU Radio の軟判定ビタビ(fec.cc_decoder)
+  → Packetizer(バイトデインターリーブ・エネルギー逆拡散)→ gr-isdbt の reed_solomon_dec_isdbt → TS
 
 - ガードインターバル・変調・符号化率・時間インターリーブは自動で判別する
 - Airspy はシリアル番号で開く(airspy_open_sn)。番号を省くことはできない
@@ -26,18 +26,15 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # numpy でスレッドを�
 import argparse, queue, resource, signal, sys, threading, time
 from fractions import Fraction
 import numpy as np
-from gnuradio import gr, blocks, filter as gr_filter
+from gnuradio import gr, blocks, fec, filter as gr_filter
 from gnuradio.fft import window as gr_window
 from gnuradio import isdbt
-import pmt
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "airspy_oneseg"))
 from oneseg_rx import Acquisition
 from oneseg_rx2 import OneSegRx2
+from oneseg_soft import SoftFramer, Packetizer, VIT_KEEP, VIT_OVERLAP, VIT_WINDOW
 
-MODE = 3
-CPS = 384                      # セグメント 0 のデータキャリア数
-VLEN = 13 * CPS                # gr-isdbt のブロックが受け取るベクトル長
 MIN_CHUNK = 8 * 1152           # まとめて処理する最小の長さ(約 9ms)
 CH_BASE = {"jp": (13, 62), "americas": (14, 69)}   # 473.142857 MHz のチャンネル番号と、最後の番号
 SETTLE_S = 0.5                 # 受信開始直後のこの秒数は捨てる
@@ -118,7 +115,7 @@ def log(m):
 
 
 class OneSegBlock(gr.sync_block):
-    """複素ストリーム(FS_OUT)を復調し、セグメント 0 の判定結果(384 バイト/シンボル)をキューに入れる"""
+    """複素ストリーム(FS_OUT)を復調し、セグメント 0 の軟判定の値をキューに入れる"""
 
     def __init__(self):
         gr.sync_block.__init__(self, name="oneseg_narrow_rx", in_sig=[np.complex64], out_sig=None)
@@ -133,58 +130,66 @@ class OneSegBlock(gr.sync_block):
 
     def work(self, input_items, output_items):
         inp = input_items[0][:65536 // MIN_CHUNK * MIN_CHUNK]
-        bits, fb = self.rx.feed(inp)
-        if len(bits):
-            self.q.put((bits, fb))
+        soft, fb = self.rx.feed(inp)
+        if len(soft):
+            self.q.put((soft, fb))
         return len(inp)
 
 
-class BitsSource(gr.sync_block):
-    """キューの判定結果を、gr-isdbt の symbol_demapper の出力ポート 0 と同じ並び(13×384 バイト。先頭 384 が
-    セグメント 0)+ frame_begin タグにして出す。None が来たら終わる"""
+class SoftSource(gr.sync_block):
+    """キューの軟判定の値を、ビタビ復号器に入れる窓の列にして出す。None が来たら終わる"""
 
-    def __init__(self, q):
-        gr.sync_block.__init__(self, name="oneseg_bits_source", in_sig=None, out_sig=[(np.uint8, VLEN)])
-        self.q = q
-        self.bits, self.fb, self.pos = np.zeros((0, CPS), np.uint8), [], 0
-        self.key = pmt.intern("frame_begin")
-        self.val = pmt.from_long(0xaa)
+    def __init__(self, q, framer):
+        gr.sync_block.__init__(self, name="oneseg_soft_source", in_sig=None, out_sig=[np.uint8])
+        self.set_output_multiple(2 * VIT_WINDOW)
+        self.q, self.framer = q, framer
+        self.left, self.done = np.zeros(0, np.uint8), False
 
     def work(self, input_items, output_items):
         out = output_items[0]
-        if self.pos == len(self.bits):
+        if len(self.left) == 0:
+            if self.done:
+                return -1            # WORK_DONE
             try:
                 item = self.q.get(timeout=0.5)
             except queue.Empty:
                 return 0
-            if item is None:
-                return -1            # WORK_DONE
-            self.bits, self.fb = item
-            self.pos = 0
-        n = min(len(out), len(self.bits) - self.pos)
-        out[:n, CPS:] = 0
-        out[:n, :CPS] = self.bits[self.pos:self.pos + n]
-        for f in self.fb:
-            if self.pos <= f < self.pos + n:
-                self.add_item_tag(0, self.nitems_written(0) + f - self.pos, self.key, self.val)
-        self.pos += n
+            self.done = item is None
+            self.left = self.framer.finish() if self.done else self.framer.feed(*item)
+        n = min(len(out), len(self.left))
+        out[:n] = self.left[:n]
+        self.left = self.left[n:]
+        return n
+
+
+class PacketBlock(gr.sync_block):
+    """ビタビの出力のバイト列(204 バイトずつ)を、RS 復号に渡すパケットにする"""
+
+    def __init__(self, packets):
+        gr.sync_block.__init__(self, name="oneseg_packets", in_sig=[(np.uint8, 204)], out_sig=[(np.uint8, 204)])
+        self.p = Packetizer(packets)
+
+    def work(self, input_items, output_items):
+        n = len(output_items[0])
+        output_items[0][:] = self.p.feed(input_items[0][:n])
         return n
 
 
 def make_backend(q, prm):
     """誤り訂正の部分。TMCC で変調と符号化率が分かってから作る"""
-    const = 2 ** prm.bits
     bt = gr.top_block()
-    vit = isdbt.viterbi_decoder(0, const, prm.rate)
+    framer = SoftFramer(prm.bits, prm.rate)
+    src = SoftSource(q, framer)
+    # 窓ごとに独立に復号し、前後の重なりを捨てる。生成多項式は 171/133(8 進)をビット逆順で書いたもの
+    vit = fec.cc_decoder.make(VIT_WINDOW, 7, 2, [79, 109], -1, -1, fec.CC_TRUNCATED, False)
+    pk = PacketBlock(framer.packets)
     rsdec = isdbt.reed_solomon_dec_isdbt()
-    src = BitsSource(q)
-    src.set_min_output_buffer(256)
-    bt.connect(src, isdbt.bit_deinterleaver(MODE, 0, 1, const), vit, isdbt.byte_deinterleaver(),
-               isdbt.energy_descrambler(), rsdec, blocks.vector_to_stream(gr.sizeof_char, 188),
-               blocks.file_sink(gr.sizeof_char, a.output, False))
-    bt.connect((vit, 1), blocks.null_sink(gr.sizeof_float))
+    bt.connect(src, fec.decoder(vit, gr.sizeof_char, gr.sizeof_char),
+               blocks.keep_m_in_n(gr.sizeof_char, VIT_KEEP, VIT_WINDOW, VIT_OVERLAP), blocks.pack_k_bits_bb(8),
+               blocks.stream_to_vector(gr.sizeof_char, 204), pk, rsdec,
+               blocks.vector_to_stream(gr.sizeof_char, 188), blocks.file_sink(gr.sizeof_char, a.output, False))
     bt.connect((rsdec, 1), blocks.null_sink(gr.sizeof_float))
-    bt.keep = src               # Python のブロックは参照を持っておかないと消える
+    bt.keep = (src, vit, pk)        # Python から参照を持っておかないと消える
     return bt
 
 

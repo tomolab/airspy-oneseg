@@ -34,24 +34,26 @@
 <text x="372.7" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">(settings)</text>
 <path d="M432.0 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
 <rect x="452.0" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
-<text x="507.3" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Equalizer</text>
+<text x="507.3" y="347.5" font-size="14" text-anchor="middle" fill="#1f2328">Channel</text>
+<text x="507.3" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">estimation</text>
 <path d="M566.7 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
 <rect x="586.7" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
-<text x="642.0" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Deinterleaver</text>
+<text x="642.0" y="347.5" font-size="14" text-anchor="middle" fill="#1f2328">Soft</text>
+<text x="642.0" y="366.5" font-size="14" text-anchor="middle" fill="#1f2328">decision</text>
 <path d="M701.3 352.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#b35900" stroke-width="1.5"/>
 <rect x="721.3" y="324" width="110.7" height="56" rx="5" fill="#b35900" fill-opacity="0.1"/>
-<text x="776.7" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Demapper</text>
+<text x="776.7" y="357.0" font-size="14" text-anchor="middle" fill="#1f2328">Deinterleaver</text>
 <path d="M440.0 402v32m-6 -7l6 7l6 -7" fill="none" stroke="#57606a" stroke-width="2"/>
-<text x="456.0" y="423" font-size="14" fill="#1f2328">decided bits</text>
+<text x="456.0" y="423" font-size="14" fill="#1f2328">soft bits (certainty of each bit)</text>
 <rect x="30" y="438" width="820" height="122" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="1.5"/>
-<text x="48" y="469"><tspan font-size="18" font-weight="700" fill="#1a7f37">Error correction</tspan><tspan dx="14" font-size="14" fill="#57606a">gr-isdbt</tspan></text>
+<text x="48" y="469"><tspan font-size="18" font-weight="700" fill="#1a7f37">Error correction</tspan><tspan dx="14" font-size="14" fill="#57606a">Viterbi: GNU Radio, RS: gr-isdbt, the rest: numpy</tspan></text>
 <rect x="48.0" y="486" width="137.6" height="56" rx="5" fill="#1a7f37" fill-opacity="0.1"/>
 <text x="116.8" y="509.5" font-size="14" text-anchor="middle" fill="#1f2328">Bit</text>
 <text x="116.8" y="528.5" font-size="14" text-anchor="middle" fill="#1f2328">deinterleaver</text>
 <path d="M189.6 514.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="209.6" y="486" width="137.6" height="56" rx="5" fill="#1a7f37" fill-opacity="0.1"/>
 <text x="278.4" y="509.5" font-size="14" text-anchor="middle" fill="#1f2328">Viterbi</text>
-<text x="278.4" y="528.5" font-size="14" text-anchor="middle" fill="#1f2328">decoder</text>
+<text x="278.4" y="528.5" font-size="14" text-anchor="middle" fill="#1f2328">(soft)</text>
 <path d="M351.2 514.0h16m-5 -4l5 4l-5 4" fill="none" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="371.2" y="486" width="137.6" height="56" rx="5" fill="#1a7f37" fill-opacity="0.1"/>
 <text x="440.0" y="509.5" font-size="14" text-anchor="middle" fill="#1f2328">Byte</text>

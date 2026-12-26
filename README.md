@@ -4,7 +4,8 @@ Airspy Mini で日本の地上デジタル放送のワンセグ(ISDB-T 部分受
 
 ワンセグはチャンネルの中央 約 430kHz だけを使っています。このツールはその部分だけを狭い帯域で処理するので、6MHz 全体を復調する方法と比べて CPU の負荷が小さくなります。
 
-- CPU の負荷が小さく、Core i5-7500 での実測は 0.3〜0.9 コア(10 分以上の試験の平均は約 0.8 コア)です。負荷はマシンや、そのときの状態によって変わります
+- CPU の負荷が小さく、Core i5-7500 での実測は 0.5〜0.9 コア(10 分の試験の平均は約 0.8 コア)です。負荷はマシンや、そのときの状態によって変わります
+- 軟判定の誤り訂正で、弱い電波でも受信しやすくしています([どれくらい違うか](docs/TECHNICAL.md#硬判定との比較))
 - Airspy Mini を libairspy から直接読みます(SoapySDR や gr-osmosdr は使いません)
 - Airspy はシリアル番号で開きます。ほかの用途で使っている Airspy を誤って開かないよう、開かないシリアルを指定することもできます
 
@@ -14,17 +15,20 @@ Airspy Mini で日本の地上デジタル放送のワンセグ(ISDB-T 部分受
 
 ## しくみ
 
-![Airspy Mini から TS までの処理の流れ: 前段で 1.016 Msps に変換し、OFDM 受信でセグメント 0 だけを処理して放送の設定も判別し、gr-isdbt で誤り訂正して TS にする](docs/pipeline.svg)
+![Airspy Mini から TS までの処理の流れ: 前段で 1.016 Msps に変換し、OFDM 受信でセグメント 0 だけを処理して放送の設定も判別し、軟判定ビタビ復号と RS 復号で誤り訂正して TS にする](docs/pipeline.svg)
 
-全帯域を処理する場合は 8.127 Msps で 8192 点 FFT を回しますが、キャリア間隔(約 992Hz)はそのままにして 1/8 のレート・1024 点 FFT にしています。詳しくは [docs/TECHNICAL.md](docs/TECHNICAL.md) を見てください。
+全帯域を処理する場合は 8.127 Msps で 8192 点 FFT を回しますが、キャリア間隔(約 992Hz)はそのままにして 1/8 のレート・1024 点 FFT にしています。
+
+- [復調の手順](docs/DEMODULATION.md): 電波から TS を取り出すまでの計算を順に説明。規格や論文へのリンクもあります
+- [技術メモ](docs/TECHNICAL.md): 作り方の理由、処理を軽くする工夫、測定結果
 
 ## 必要なもの
 
 - Airspy Mini(Airspy R2 は未確認)と UHF アンテナ
 - Linux(Ubuntu 20.04 で確認)
 - Python 3.10 以上、numpy
-- GNU Radio 3.10
-- gr-isdbt(後段のブロックだけを使います)。確認したのは [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt) の 40a23e8 です。ほかの版は試していません
+- GNU Radio 3.10(gr-fec を含むもの。conda-forge の gnuradio-core には入っています)
+- gr-isdbt(RS 復号のブロックだけを使います)。確認したのは [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt) の 40a23e8 です。ほかの版は試していません
 - libairspy 1.0.10 以上
 
 ## インストールの例(conda-forge)
@@ -135,10 +139,13 @@ python3 oneseg_record.py --serial 0x0123456789abcdef --bandwidth 8 --freq 586e6 
 
 | 試験 | 結果 |
 |---|---|
-| 21〜27ch の各局 10 分 | すべてパケットの欠け 0、フレームのずれ 0 |
-| 16ch(信号が弱い局)1 分 × 3 回 | すべてパケットの欠け 0 |
-| 1 分の録画を 20 回くり返す | すべて正常 |
-| 27ch 2 時間 | 31122 フレーム、ずれ 0、パケットの欠け 0 |
+| 21〜27ch(21〜26ch は 1 分ずつ、27ch は 10 分) | すべてパケットの欠け 0 |
+| 16ch・30ch(信号が弱めの局)1 分ずつ | どちらもパケットの欠け 0 |
+| 32ch(県外の局で、信号がとても弱い)5 分 | パケットの欠け 0。以前の版(硬判定)では、ほとんど受信できませんでした |
+
+16ch・30ch・32ch ではゲインを上げています(32ch は `--lna 14 --mix 15 --vga 13`)。
+
+以前の版(硬判定)では、27ch の 2 時間連続や、21〜27ch の各局 10 分などの長い試験をして、欠け 0 でした。今の版では 10 分より長い受信は試していません。16ch の 5 分間の記録を両方の版で処理し、以前の版の出力と同じ内容になる(先頭と末尾は今の版のほうが少し長い)ことを確かめています。
 
 ### 試験信号
 
@@ -155,9 +162,7 @@ python3 tools/test_signals.py --all    # ガードインターバル × 符号�
 
 CPU の負荷は、CPU の種類やそのときのクロックによって変わります。次の値は 1 台のマシンでの実測で、目安です。Raspberry Pi などの小型機では試していません。
 
-Core i5-7500(省電力の設定、ほかの処理も動いている状態)で、CPU は 2 時間の試験の平均が 0.77 コア、16ch 10 分の試験の平均も 0.77 コアでした。条件のよいときは約 0.3 コアまで下がります。メモリ(RSS)は約 100MB でした。
-
-上の表は、公開用に整理する前の版での結果です。今の版(設定の自動判別を入れた版)では、21〜27ch を 20 秒〜5 分ずつ受信し、欠け 0 でした。信号の弱い 16ch は、5 分の受信 2 回のうち 1 回は欠け 0、もう 1 回は約 82800 パケット中 7 パケットが欠けました。欠けの出なかった 5 分の記録を自動判別を入れる前の版でも処理し、出力が同じになることを確かめています。
+Core i5-7500(省電力の設定、ほかの処理も動いている状態)で、CPU は 1〜10 分の試験で 0.5〜0.9 コア、27ch 10 分の平均は 0.82 コアでした。同じ記録データを処理したときの CPU 時間は、以前の版(硬判定)より約 2 割増えています。メモリ(RSS)は約 100MB でした。
 
 gr-isdbt は、誤り訂正しきれなかったパケットを印(TEI)を付けずに捨てます。TEI では受信の良し悪しが分からないので、`tools/tscheck.py` は放送の時刻情報から欠けた数(lost)を計算します。この数は、受信したままの TS でだけ正しく出ます。局を取り出したりヌルパケットを除いたりした TS では、除いた分も欠けに数えてしまいます。
 
@@ -189,5 +194,5 @@ GPL v3 以降(GPL-3.0-or-later、gr-isdbt と同じ)。[LICENSE](LICENSE) を見
 
 ## 謝辞
 
-- [gr-isdbt](https://github.com/git-artes/gr-isdbt)(ARTES、ウルグアイ共和国大学)と、その派生の [tildearrow/gr-isdbt](https://github.com/tildearrow/gr-isdbt)、[Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt)。後段の誤り訂正にこのブロックを使っています
+- [gr-isdbt](https://github.com/git-artes/gr-isdbt)(ARTES、ウルグアイ共和国大学)と、その派生の [tildearrow/gr-isdbt](https://github.com/tildearrow/gr-isdbt)、[Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt)。誤り訂正の RS 復号にこのブロックを使っています。以前の版では、ビタビ復号などのブロックも使っていました
 - [Iwancof/HackRFOneSegTuner](https://github.com/Iwancof/HackRFOneSegTuner)。HackRF でワンセグを受信するこのプロジェクトを出発点にしました(コードは含んでいません)

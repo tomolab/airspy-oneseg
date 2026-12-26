@@ -6,7 +6,8 @@ A tool that receives 1seg (ISDB-T partial reception, the mobile service of Japan
 
 1seg occupies only the central ~430 kHz of a 6 MHz channel. This tool processes just that narrow band, so it needs far less CPU than demodulating the whole 6 MHz channel.
 
-- Low CPU load: 0.3–0.9 core measured on a Core i5-7500 (about 0.8 core on average in runs of 10 minutes or longer). The load varies with the machine and its state at the time
+- Low CPU load: 0.5–0.9 core measured on a Core i5-7500 (about 0.8 core on average in a 10-minute run). The load varies with the machine and its state at the time
+- Soft-decision error correction for better reception of weak signals ([how much better](docs/TECHNICAL.en.md#compared-with-hard-decision))
 - Reads the Airspy Mini directly through libairspy (no SoapySDR or gr-osmosdr)
 - Opens the Airspy by serial number. You can also list serial numbers that must never be opened, so an Airspy used by another application is not grabbed by mistake
 
@@ -14,17 +15,20 @@ Built with [Claude Code](https://claude.com/claude-code).
 
 ## How it works
 
-![Processing flow from the Airspy Mini to the TS file: the front end converts to 1.016 Msps, the OFDM receiver handles segment 0 only and detects the broadcast settings, and gr-isdbt does error correction](docs/pipeline.en.svg)
+![Processing flow from the Airspy Mini to the TS file: the front end converts to 1.016 Msps, the OFDM receiver handles segment 0 only and detects the broadcast settings, and soft-decision Viterbi and RS decoding correct errors](docs/pipeline.en.svg)
 
-A full-band receiver runs an 8192-point FFT at 8.127 Msps. Keeping the carrier spacing (about 992 Hz) unchanged, this tool runs at 1/8 of that rate with a 1024-point FFT. See [docs/TECHNICAL.en.md](docs/TECHNICAL.en.md) for details.
+A full-band receiver runs an 8192-point FFT at 8.127 Msps. Keeping the carrier spacing (about 992 Hz) unchanged, this tool runs at 1/8 of that rate with a 1024-point FFT. 
+
+- [Demodulation step by step](docs/DEMODULATION.en.md): the calculations from radio signal to TS, with links to standards and papers
+- [Technical notes](docs/TECHNICAL.en.md): design reasons, ways to reduce the load, and measurements
 
 ## Requirements
 
 - Airspy Mini (Airspy R2 is untested) and a UHF antenna
 - Linux (tested on Ubuntu 20.04)
 - Python 3.10 or later, numpy
-- GNU Radio 3.10
-- gr-isdbt (only its back-end blocks are used). Tested with [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt) at commit 40a23e8; other versions have not been tried
+- GNU Radio 3.10 with gr-fec (included in gnuradio-core on conda-forge)
+- gr-isdbt (only its RS decoder block is used). Tested with [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt) at commit 40a23e8; other versions have not been tried
 - libairspy 1.0.10 or later
 
 ## Installation example (conda-forge)
@@ -137,10 +141,13 @@ Reception environment: a location in Tokyo with Tokyo Skytree in direct view, us
 
 | Test | Result |
 |---|---|
-| Channels 21–27, 10 minutes each | No lost packets and no frame slips on all |
-| Channel 16 (weak signal), 1 minute × 3 | No lost packets on all |
-| 1-minute recording repeated 20 times | All OK |
-| Channel 27, 2 hours | 31122 frames, no slips, no lost packets |
+| Channels 21–27 (1 minute each for 21–26, 10 minutes for 27) | No lost packets on all |
+| Channels 16 and 30 (weaker signals), 1 minute each | No lost packets on either |
+| Channel 32 (out-of-area station, very weak), 5 minutes | No lost packets. The earlier hard-decision version could hardly receive it at all |
+
+Higher gains were used on channels 16, 30 and 32 (`--lna 14 --mix 15 --vga 13` on channel 32).
+
+The earlier hard-decision version went through longer tests, including 2 hours on channel 27 and 10 minutes on each of channels 21–27, with no lost packets. The current version has not been run for longer than 10 minutes. A 5-minute capture of channel 16 was processed with both versions, and the contents matched (the current version starts slightly earlier and ends slightly later).
 
 ### Test signals
 
@@ -157,9 +164,7 @@ The generator (tools/gen_test_signal.py) is written from the standard without us
 
 CPU load depends on the processor and its clock speed at the time. The figures below were measured on a single machine and are only a guide. Small boards such as the Raspberry Pi have not been tested.
 
-On a Core i5-7500 (power-saving governor, other work running), CPU use averaged 0.77 core in the 2-hour run and also 0.77 core in the 10-minute channel 16 run. Under favorable conditions it dropped to about 0.3 core. Memory (RSS) was about 100 MB.
-
-The table above was measured with the version before it was cleaned up for publication. The current version, which detects the settings automatically, received channels 21–27 for 20 seconds to 5 minutes each with no lost packets. On channel 16, which is weak, one of two 5-minute runs lost nothing and the other lost 7 of about 82,800 packets. The 5-minute capture without losses was also processed with the version before automatic detection, and the output was identical.
+On a Core i5-7500 (power-saving governor, other work running), CPU use was 0.5–0.9 core in runs of 1 to 10 minutes, averaging 0.82 core over 10 minutes on channel 27. Processing the same capture takes about 20% more CPU time than with the earlier hard-decision version. Memory (RSS) was about 100 MB.
 
 gr-isdbt silently discards packets it cannot correct, without setting the TEI flag, so TEI says nothing about reception quality. `tools/tscheck.py` therefore computes the number of lost packets from the clock reference in the broadcast. This is only correct for the TS as received: if a service was extracted or null packets were removed, the removed packets are counted as lost too.
 
@@ -191,5 +196,5 @@ GPL v3 or later (GPL-3.0-or-later, same as gr-isdbt). See [LICENSE](LICENSE).
 
 ## Acknowledgments
 
-- [gr-isdbt](https://github.com/git-artes/gr-isdbt) (ARTES, Universidad de la República, Uruguay) and its forks [tildearrow/gr-isdbt](https://github.com/tildearrow/gr-isdbt) and [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt). Their blocks are used for the error-correction back end
+- [gr-isdbt](https://github.com/git-artes/gr-isdbt) (ARTES, Universidad de la República, Uruguay) and its forks [tildearrow/gr-isdbt](https://github.com/tildearrow/gr-isdbt) and [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt). Its RS decoder block is used for error correction. Earlier versions also used its Viterbi decoder and other blocks
 - [Iwancof/HackRFOneSegTuner](https://github.com/Iwancof/HackRFOneSegTuner), a project that receives 1seg with a HackRF, was the starting point of this work (no code from it is included)

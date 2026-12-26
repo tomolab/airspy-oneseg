@@ -65,6 +65,9 @@ def main():
                  + [dict(bw=b, raw=w) for b in (6, 7, 8) for w in (False, True)]
                  + [dict(gi="1/16", bw=8, raw=True)]
                  + [dict(bw=b, u8=True) for b in (6, 7, 8)]
+                 # 弱い信号(軟判定でないと受からない)
+                 + [dict(extra=("--snr", "7")), dict(mod="16QAM", rate="1/2", extra=("--snr", "10"))]
+                 + [dict(extra=("--snr", "12", "--echo", "0.7", "--echo-us", "100"))]
                  + [dict(u8=True, extra=("--ppm", p)) for p in ("20", "-20")])
     bad = 0
     for c in cases:
