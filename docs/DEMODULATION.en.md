@@ -10,6 +10,10 @@ This page follows the calculations from the received radio signal to the packets
 
 The receiver undoes what the transmitter did, in reverse order.
 
+![The eight transmitter steps side by side with the receiver steps that undo them in reverse order](fig_flow.en.svg)
+
+The figure places each receiver step opposite its transmitter step. The program actually does step 6 (soft decision) first and reorders the resulting values in step 7. The result is the same either way.
+
 | Transmitter (in this order) | Standard | Undone in |
 |---|---|---|
 | Add the RS code (204,188) | [B31 §3.3] | Step 12 |
@@ -61,6 +65,8 @@ The n that maximizes |P(n)| is the start of the guard interval. With a frequency
 
     ε = −arg P(n) / 2π     (in units of the carrier spacing, −0.5 to +0.5)
 
+![The guard is a copy of the end of the useful symbol, so the correlation peaks at the start of a symbol](fig_guard.en.svg)
+
 To find weak signals, 16 symbols are accumulated. This is done for every candidate guard length (1/4, 1/8, 1/16, 1/32), and the one with the largest |P| relative to power is chosen.
 
 **Integer frequency offset and SP position.** The phase cannot reveal an offset of a whole number of carriers. The SP values are known (step 4), so for each candidate offset d and each of the 4 SP positions p, the receiver sums the correlation of neighboring SPs and takes the best pair.
@@ -83,7 +89,11 @@ Scattered pilots (SP) carry known values W(k) = ±4/3, given by a pseudo-random 
 
     h(l,k) = X(l,k) / W(k)
 
-SPs are 12 carriers apart and move by 3 carriers each symbol, so 4 symbols fill every third carrier. For each new set of SPs:
+SPs are 12 carriers apart and move by 3 carriers each symbol, so 4 symbols fill every third carrier.
+
+![SP positions move by 3 carriers each symbol, so 4 symbols fill every third carrier](fig_pilots.en.svg)
+
+For each new set of SPs:
 
 1. **Align the phase.** Jitter of the local oscillator changes the phase of the whole symbol slightly each time. The value at each position is predicted from the estimates at the two neighboring positions, the average phase difference from the actual h is measured, and all estimates are rotated by it
 2. **Smooth.** `H ← H + α (h − H)`. A smaller α removes more noise but lags behind changes. α = 0.2, 0.5 and 1.0 are computed in parallel, and the one with the smallest average prediction error |h − H|² is used
@@ -103,6 +113,8 @@ TMCC is a 204-bit signal carrying settings such as modulation and code rate. One
 ## Step 6. Compute the certainty of each bit (soft decision)
 
 Dividing the received point X by the channel H restores its position, Y = X/H. On a carrier with small H, however, the noise is amplified too, so the same Y deserves less trust. Instead of deciding each bit as 0 or 1, the receiver computes a log-likelihood ratio (the log of the ratio between the probabilities of 0 and 1).
+
+![A point received at the same position is almost certainly 0 on a strong carrier but unreliable on a weak one](fig_soft.en.svg)
 
 For QPSK:
 
@@ -131,6 +143,10 @@ Interleaving scrambles the order of transmission so that bursts of errors are sp
 
 Japanese 1seg uses I = 4, so up to 380 symbols (about 0.43 seconds) are stored. This is one reason it takes time for the picture to appear.
 
+![A burst concentrated in a short time is spread out in time by deinterleaving](fig_interleave.en.svg)
+
+Even when the signal drops out briefly, the damaged bits end up scattered among good ones, which makes them easier to correct in Viterbi decoding.
+
 ## Step 8. Undo bit interleaving and fill in punctured bits
 
 - **Bit deinterleaving**: the transmitter delays b1 by 120 carriers for QPSK, and b1, b2, b3 by 40, 80, 120 carriers for 16QAM. The receiver delays the earlier bits instead, so that all line up
@@ -151,6 +167,8 @@ The pattern starts at the beginning of the frame.
 This decodes the convolutional code with constraint length 7 and generator polynomials 171 and 133 (octal) [4][5]. It follows 64 states, determined by the last 6 bits, through time and keeps the paths that agree best with what was received. With soft decision, agreement is measured by the sum of certainties rather than by the number of matching bits.
 
 The long stream is decoded in windows. Near the ends of a window there is too little context, so errors are more likely. Windows therefore overlap by 144 bits on each side (about 20 times the constraint length), and results from the overlap are discarded.
+
+![The stream is decoded in overlapping windows and only the middle parts are joined](fig_window.en.svg)
 
 ## Step 10. Undo byte interleaving
 

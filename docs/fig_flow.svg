@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 640" width="880" height="640" role="img" font-family="'Hiragino Sans','Noto Sans CJK JP','Noto Sans JP','Yu Gothic',Meiryo,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>送信側の処理と、それを逆の順に戻す受信側の処理</title>
+<rect width="880" height="640" rx="10" fill="#f6f8fa"/>
+<text x="210.0" y="38.0" font-size="17" fill="#1f6feb" text-anchor="middle" font-weight="700">送信側(放送局)</text>
+<text x="670.0" y="38.0" font-size="17" fill="#1a7f37" text-anchor="middle" font-weight="700">受信側(このツール)</text>
+<text x="210.0" y="64.0" font-size="14" fill="#57606a" text-anchor="middle">TS のパケット</text>
+<text x="670.0" y="64.0" font-size="14" fill="#57606a" text-anchor="middle">TS のパケット</text>
+<rect x="70.0" y="90.0" width="280.0" height="38.0" rx="5" fill="#1f6feb" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<rect x="530.0" y="90.0" width="280.0" height="38.0" rx="5" fill="#1a7f37" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<text x="210.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="middle">RS 符号を付ける</text>
+<text x="670.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="middle">RS 復号</text>
+<path d="M358.0 109.0L522.0 109.0" stroke="#d0d7de" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<rect x="395.0" y="97.0" width="90.0" height="24.0" rx="0" fill="#f6f8fa" fill-opacity="1" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="114.0" font-size="13" fill="#57606a" text-anchor="middle">手順 12</text>
+<path d="M210.0 72.0L210.0 87.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 79.0L210.0 87.0L214.5 79.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 87.0L670.0 72.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 80.0L670.0 72.0L665.5 80.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<rect x="70.0" y="148.0" width="280.0" height="38.0" rx="5" fill="#1f6feb" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<rect x="530.0" y="148.0" width="280.0" height="38.0" rx="5" fill="#1a7f37" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<text x="210.0" y="172.0" font-size="14" fill="#1f2328" text-anchor="middle">エネルギー拡散</text>
+<text x="670.0" y="172.0" font-size="14" fill="#1f2328" text-anchor="middle">エネルギー逆拡散</text>
+<path d="M358.0 167.0L522.0 167.0" stroke="#d0d7de" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<rect x="395.0" y="155.0" width="90.0" height="24.0" rx="0" fill="#f6f8fa" fill-opacity="1" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="172.0" font-size="13" fill="#57606a" text-anchor="middle">手順 11</text>
+<path d="M210.0 130.0L210.0 145.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 137.0L210.0 145.0L214.5 137.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 145.0L670.0 130.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 138.0L670.0 130.0L665.5 138.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<rect x="70.0" y="206.0" width="280.0" height="38.0" rx="5" fill="#1f6feb" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<rect x="530.0" y="206.0" width="280.0" height="38.0" rx="5" fill="#1a7f37" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<text x="210.0" y="230.0" font-size="14" fill="#1f2328" text-anchor="middle">バイトインターリーブ</text>
+<text x="670.0" y="230.0" font-size="14" fill="#1f2328" text-anchor="middle">バイトデインターリーブ</text>
+<path d="M358.0 225.0L522.0 225.0" stroke="#d0d7de" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<rect x="395.0" y="213.0" width="90.0" height="24.0" rx="0" fill="#f6f8fa" fill-opacity="1" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="230.0" font-size="13" fill="#57606a" text-anchor="middle">手順 10</text>
+<path d="M210.0 188.0L210.0 203.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 195.0L210.0 203.0L214.5 195.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 203.0L670.0 188.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 196.0L670.0 188.0L665.5 196.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<rect x="70.0" y="264.0" width="280.0" height="38.0" rx="5" fill="#1f6feb" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<rect x="530.0" y="264.0" width="280.0" height="38.0" rx="5" fill="#1a7f37" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<text x="210.0" y="288.0" font-size="14" fill="#1f2328" text-anchor="middle">畳み込み符号化</text>
+<text x="670.0" y="288.0" font-size="14" fill="#1f2328" text-anchor="middle">ビタビ復号</text>
+<path d="M358.0 283.0L522.0 283.0" stroke="#d0d7de" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<rect x="395.0" y="271.0" width="90.0" height="24.0" rx="0" fill="#f6f8fa" fill-opacity="1" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="288.0" font-size="13" fill="#57606a" text-anchor="middle">手順 8・9</text>
+<path d="M210.0 246.0L210.0 261.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 253.0L210.0 261.0L214.5 253.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 261.0L670.0 246.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 254.0L670.0 246.0L665.5 254.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<rect x="70.0" y="322.0" width="280.0" height="38.0" rx="5" fill="#1f6feb" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<rect x="530.0" y="322.0" width="280.0" height="38.0" rx="5" fill="#1a7f37" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<text x="210.0" y="346.0" font-size="14" fill="#1f2328" text-anchor="middle">ビットを信号点に割り当て</text>
+<text x="670.0" y="346.0" font-size="14" fill="#1f2328" text-anchor="middle">軟判定</text>
+<path d="M358.0 341.0L522.0 341.0" stroke="#d0d7de" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<rect x="395.0" y="329.0" width="90.0" height="24.0" rx="0" fill="#f6f8fa" fill-opacity="1" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="346.0" font-size="13" fill="#57606a" text-anchor="middle">手順 6</text>
+<path d="M210.0 304.0L210.0 319.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 311.0L210.0 319.0L214.5 311.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 319.0L670.0 304.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 312.0L670.0 304.0L665.5 312.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<rect x="70.0" y="380.0" width="280.0" height="38.0" rx="5" fill="#1f6feb" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<rect x="530.0" y="380.0" width="280.0" height="38.0" rx="5" fill="#1a7f37" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<text x="210.0" y="404.0" font-size="14" fill="#1f2328" text-anchor="middle">時間・周波数の並べ替え</text>
+<text x="670.0" y="404.0" font-size="14" fill="#1f2328" text-anchor="middle">並べ替えを戻す</text>
+<path d="M358.0 399.0L522.0 399.0" stroke="#d0d7de" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<rect x="395.0" y="387.0" width="90.0" height="24.0" rx="0" fill="#f6f8fa" fill-opacity="1" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="404.0" font-size="13" fill="#57606a" text-anchor="middle">手順 7</text>
+<path d="M210.0 362.0L210.0 377.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 369.0L210.0 377.0L214.5 369.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 377.0L670.0 362.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 370.0L670.0 362.0L665.5 370.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<rect x="70.0" y="438.0" width="280.0" height="38.0" rx="5" fill="#1f6feb" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<rect x="530.0" y="438.0" width="280.0" height="38.0" rx="5" fill="#1a7f37" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<text x="210.0" y="462.0" font-size="14" fill="#1f2328" text-anchor="middle">パイロット・TMCC を加える</text>
+<text x="670.0" y="462.0" font-size="14" fill="#1f2328" text-anchor="middle">伝送路の推定・TMCC の読み取り</text>
+<path d="M358.0 457.0L522.0 457.0" stroke="#d0d7de" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<rect x="395.0" y="445.0" width="90.0" height="24.0" rx="0" fill="#f6f8fa" fill-opacity="1" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="462.0" font-size="13" fill="#57606a" text-anchor="middle">手順 4・5</text>
+<path d="M210.0 420.0L210.0 435.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 427.0L210.0 435.0L214.5 427.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 435.0L670.0 420.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 428.0L670.0 420.0L665.5 428.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<rect x="70.0" y="496.0" width="280.0" height="38.0" rx="5" fill="#1f6feb" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<rect x="530.0" y="496.0" width="280.0" height="38.0" rx="5" fill="#1a7f37" fill-opacity="0.1" stroke="none" stroke-width="1.5"/>
+<text x="210.0" y="520.0" font-size="14" fill="#1f2328" text-anchor="middle">逆 FFT、ガードを付ける</text>
+<text x="670.0" y="520.0" font-size="14" fill="#1f2328" text-anchor="middle">同期、ガードを外して FFT</text>
+<path d="M358.0 515.0L522.0 515.0" stroke="#d0d7de" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<rect x="395.0" y="503.0" width="90.0" height="24.0" rx="0" fill="#f6f8fa" fill-opacity="1" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="520.0" font-size="13" fill="#57606a" text-anchor="middle">手順 2・3</text>
+<path d="M210.0 478.0L210.0 493.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 485.0L210.0 493.0L214.5 485.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 493.0L670.0 478.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 486.0L670.0 478.0L665.5 486.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M210.0 536.0L210.0 574.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M205.5 566.0L210.0 574.0L214.5 566.0" stroke="#1f6feb" stroke-width="1.8" fill="none"/>
+<path d="M670.0 574.0L670.0 536.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<path d="M674.5 544.0L670.0 536.0L665.5 544.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
+<rect x="70.0" y="578.0" width="740.0" height="40.0" rx="5" fill="#b35900" fill-opacity="0.12" stroke="none" stroke-width="1.5"/>
+<text x="440.0" y="603.0" font-size="14" fill="#1f2328" text-anchor="middle">電波の通り道: 雑音、反射波、周波数のずれ(手順 1 で必要な帯域だけを取り出す)</text>
+</svg>
