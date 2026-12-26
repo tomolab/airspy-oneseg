@@ -157,7 +157,7 @@ The results in the table were obtained in this environment.
 |---|---|
 | Receiver | Airspy Mini (firmware v1.0.0-rc10-0-g946184a) |
 | Connection | USB 2.0 (480 Mbps), not through a hub |
-| Antenna | UHF antenna. Its cable is combined with an FM antenna and shared with a second receiver |
+| Antenna | UHF Yagi antenna on the roof, no booster. Its cable is combined with an FM antenna and shared with a second receiver and other equipment (the splitter arrangement and its loss are not known) |
 | Location | in Tokyo, with Tokyo Skytree in direct view |
 | Date | evening of December 26, 2026 |
 | CPU | Intel Core i5-7500 (4 cores, 4 threads, up to 3.8 GHz, 6 MB L3), intel_pstate powersave governor |
