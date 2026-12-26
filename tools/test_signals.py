@@ -9,12 +9,14 @@
 
   python3 tools/test_signals.py            # 主な組み合わせ
   python3 tools/test_signals.py --all      # GI × 符号化率 × 時間インターリーブ × 変調のすべて
+  python3 tools/test_signals.py --cpp      # C++ 版(cpp/oneseg_rx)を試す。--all と一緒に使える
 """
 import itertools, os, subprocess, sys, tempfile
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REC = os.path.join(HERE, "..", "oneseg_record.py")
+CPP = "--cpp" in sys.argv
+REC = [os.path.join(HERE, "..", "cpp", "oneseg_rx")] if CPP else [sys.executable, "-I", os.path.join(HERE, "..", "oneseg_record.py")]
 GEN = os.path.join(HERE, "gen_test_signal.py")
 GIS, RATES, ILS = ["1/4", "1/8", "1/16", "1/32"], ["1/2", "2/3", "3/4", "5/6", "7/8"], [0, 1, 2, 4]
 
@@ -31,7 +33,7 @@ def run(gi="1/8", rate="2/3", il=4, mod="QPSK", bw=6, raw=False, u8=False, extra
         fs = 512e6 * bw / 6 / 126
         inp = ["--raw-file", sig] if raw else ["--u8-file", sig] if u8 else ["--iq-file", sig, "--iq-rate", repr(fs)]
         try:
-            r = subprocess.run([sys.executable, "-I", REC, "--freq", "500e6", "--bandwidth", str(bw), *inp, "-o", out],
+            r = subprocess.run([*REC, "--freq", "500e6", "--bandwidth", str(bw), *inp, "-o", out],
                                capture_output=True, text=True, timeout=60)
         except subprocess.TimeoutExpired:
             return False, "時間切れ"
