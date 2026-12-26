@@ -147,6 +147,35 @@ python3 oneseg_record.py --serial 0x0123456789abcdef --bandwidth 8 --freq 586e6 
 
 以前の版(硬判定)では、27ch の 2 時間連続や、21〜27ch の各局 10 分などの長い試験をして、欠け 0 でした。今の版では 10 分より長い受信は試していません。16ch の 5 分間の記録を両方の版で処理し、以前の版の出力と同じ内容になる(先頭と末尾は今の版のほうが少し長い)ことを確かめています。
 
+### 実験環境
+
+表の結果は、次の環境で得たものです。
+
+| 項目 | 内容 |
+|---|---|
+| 受信機 | Airspy Mini(ファームウェア v1.0.0-rc10-0-g946184a) |
+| 受信機の接続 | USB 2.0(480 Mbps)、ハブを介さない |
+| アンテナ | UHF アンテナ。FM のアンテナとまとめた線を、もう 1 台の受信機と分けて使用 |
+| 受信場所 | 東京都内の、東京スカイツリーを目視できる場所 |
+| 日時 | 2026 年 12 月 26 日 夕方〜夜 |
+| CPU | Intel Core i5-7500(4 コア 4 スレッド、最大 3.8 GHz、L3 6 MB)。周波数の制御は intel_pstate の powersave |
+| メモリ | 16 GB |
+| OS | Ubuntu 20.04.6 LTS、Linux 5.15.0-139-generic |
+| ソフト | conda-forge の Python 3.12.16、numpy 2.5.5、GNU Radio 3.10.12.0(gnuradio-core)、volk 3.3.0、libairspy 1.0.10、libusb 1.0.30 |
+| gr-isdbt | [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt) 40a23e8 |
+
+同じ版をそろえるには、「インストールの例」のコマンドで `python=3.12.16 numpy=2.5.5 gnuradio-core=3.10.12.0 libairspy=1.0.10` のように版を指定します。受信のコマンドは次のとおりです。
+
+```bash
+python3 oneseg_record.py --serial <シリアル番号> --ch 27 --seconds 600 -o ch27.ts                              # 21〜27ch(既定のゲイン)
+python3 oneseg_record.py --serial <シリアル番号> --ch 16 --seconds 60 --lna 12 --mix 12 --vga 9 -o ch16.ts
+python3 oneseg_record.py --serial <シリアル番号> --ch 30 --seconds 60 --lna 14 --mix 14 --vga 11 -o ch30.ts
+python3 oneseg_record.py --serial <シリアル番号> --ch 32 --seconds 300 --lna 14 --mix 15 --vga 13 -o ch32.ts
+python3 tools/tscheck.py ch27.ts ch16.ts ch30.ts ch32.ts                                                    # 欠けの数を調べる
+```
+
+よいゲインは、場所とアンテナによって違います。
+
 ### 試験信号
 
 いろいろな放送の設定の信号を計算で作り、受信した TS を元の TS と 1 バイトずつ比べる試験があります。Airspy も電波も使いません。

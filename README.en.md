@@ -149,6 +149,35 @@ Higher gains were used on channels 16, 30 and 32 (`--lna 14 --mix 15 --vga 13` o
 
 The earlier hard-decision version went through longer tests, including 2 hours on channel 27 and 10 minutes on each of channels 21–27, with no lost packets. The current version has not been run for longer than 10 minutes. A 5-minute capture of channel 16 was processed with both versions, and the contents matched (the current version starts slightly earlier and ends slightly later).
 
+### Environment
+
+The results in the table were obtained in this environment.
+
+| Item | Details |
+|---|---|
+| Receiver | Airspy Mini (firmware v1.0.0-rc10-0-g946184a) |
+| Connection | USB 2.0 (480 Mbps), not through a hub |
+| Antenna | UHF antenna. Its cable is combined with an FM antenna and shared with a second receiver |
+| Location | in Tokyo, with Tokyo Skytree in direct view |
+| Date | evening of December 26, 2026 |
+| CPU | Intel Core i5-7500 (4 cores, 4 threads, up to 3.8 GHz, 6 MB L3), intel_pstate powersave governor |
+| Memory | 16 GB |
+| OS | Ubuntu 20.04.6 LTS, Linux 5.15.0-139-generic |
+| Software | from conda-forge: Python 3.12.16, numpy 2.5.5, GNU Radio 3.10.12.0 (gnuradio-core), volk 3.3.0, libairspy 1.0.10, libusb 1.0.30 |
+| gr-isdbt | [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt) at 40a23e8 |
+
+To get the same versions, specify them in the installation example, as in `python=3.12.16 numpy=2.5.5 gnuradio-core=3.10.12.0 libairspy=1.0.10`. The commands used were:
+
+```bash
+python3 oneseg_record.py --serial <serial number> --ch 27 --seconds 600 -o ch27.ts                             # channels 21-27 (default gains)
+python3 oneseg_record.py --serial <serial number> --ch 16 --seconds 60 --lna 12 --mix 12 --vga 9 -o ch16.ts
+python3 oneseg_record.py --serial <serial number> --ch 30 --seconds 60 --lna 14 --mix 14 --vga 11 -o ch30.ts
+python3 oneseg_record.py --serial <serial number> --ch 32 --seconds 300 --lna 14 --mix 15 --vga 13 -o ch32.ts
+python3 tools/tscheck.py ch27.ts ch16.ts ch30.ts ch32.ts                                                   # count lost packets
+```
+
+Good gains depend on the location and antenna.
+
 ### Test signals
 
 A test computes signals with various broadcast settings and compares the received TS with the original byte by byte. It uses neither an Airspy nor radio waves.
