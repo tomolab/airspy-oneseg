@@ -166,7 +166,7 @@ A 5-minute recording of channel 16 gave the same output with the C++ and Python 
 
 The location is in Tokyo with Tokyo Skytree in direct view. Reception conditions there are good, so results may differ farther from the transmitter or without line of sight.
 
-After these tests, only the handling of the end of a recording was corrected. Before, the program tried to decode a last packet that had only partly arrived, which could add 1 to the discarded count. The corrected version was checked with recorded data by varying the stopping time in 120 steps.
+After these tests, only the handling of the end of a recording was corrected. Before, the program tried to decode a last packet that had only partly arrived, which could add 1 to the discarded count. The corrected version was checked with recorded data by varying the stopping time in 120 steps, and by receiving channels 27 and 32 again for 1 minute each. The discarded count was 0 in every case.
 
 ### Environment
 
