@@ -77,7 +77,7 @@ The n that maximizes |P(n)| is the start of the guard interval. With a frequency
 
 ![The guard is a copy of the end of the useful symbol, so the correlation peaks at the start of a symbol](fig_guard.en.svg)
 
-To find weak signals, 24 symbols are accumulated. This is done for every candidate guard length (1/4, 1/8, 1/16, 1/32), and the one with the largest |P| relative to power is chosen. If that ratio is below 0.3, the receiver treats it as no signal and moves on.
+To find weak signals, 24 symbols are accumulated. This is done for every candidate guard length (1/4, 1/8, 1/16, 1/32), and the one with the largest |P| relative to power is chosen. If that ratio is below 0.3, the receiver treats it as no signal and moves on. After 2 seconds without a signal it searches only every 0.1 seconds to reduce the load.
 
 **Integer frequency offset and SP position.** The phase cannot reveal an offset of a whole number of carriers. The SP values are known (step 4), so for each candidate offset d (−80 to +80 carriers) and each of the 4 SP positions p, the receiver sums the correlation of neighboring SPs over 8 symbols and takes the best pair.
 

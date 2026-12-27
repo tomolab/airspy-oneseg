@@ -223,7 +223,7 @@ The generator (tools/gen_test_signal.py) is written from the standard without us
 
 Receiving channel 27 for 10 minutes used 34.8 seconds of CPU time, about 6% of one core. Processing the same recording takes about 1/4.5 of the CPU time of the Python version. This depends on the processor and its clock speed at the time, so take it only as a guide. Small boards such as the Raspberry Pi have not been tested.
 
-On a channel without a signal the program keeps searching for one, which uses more than normal reception: about 65% of one core.
+On a channel without a signal the program searches continuously for the first 2 seconds, using about 60% of one core. After that it searches every 0.1 seconds, and the load falls to about 2% (measured with a file of noise).
 
 ### Counting lost packets
 

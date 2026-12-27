@@ -46,6 +46,7 @@ When the Airspy is unplugged, nothing is reported to the queue; data simply stop
 ## Acquisition and tracking
 
 - **Acquisition** is done once at the start. The guard interval correlation is accumulated over 24 symbols
+- **While no signal is found**, the search advances 4 symbols at a time. After 2 seconds of signal without success it advances 0.1 seconds at a time, because acquisition costs more than normal reception and would use about 60% of one core if run continuously. A signal that starts later may be found about 0.1 seconds later
 - **Tracking** uses the phase of the SPs, not the guard interval correlation as the Python version did. This needs no correlation and no filter for it, and the same calculation as the channel estimate gives the phase, frequency and timing errors all at once
 - If the **TMCC sync word** is not found within 11 frames, or fails to match in 5 frames in a row during reception, the receiver goes back to acquisition
 - The **FFT window** is placed about 24 μs early (about 16 μs for 1/32), inside the guard interval, to avoid the effect of delayed echoes
