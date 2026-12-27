@@ -65,15 +65,21 @@ public:
     }
 
     void run(Input &in) {
+        size_t skip = 0;
+        double searched = 0;                                       // 信号が見つからないまま探した時間 [秒]
         while (true) {
-            while (available() < acquire_length())
+            while (available() < skip + acquire_length())
                 if (!in.more(buf_)) return;
+            discard(skip);
             size_t window;
             int sp;
-            if (!acquire(window, sp)) {                            // 信号なし: 先へ進んでやり直す
-                discard(4 * (size_t)n_);
+            if (!acquire(window, sp)) {                            // 信号なし: 先へ進んでやり直す。長く続くときは間を空ける
+                skip = searched < 2 ? 4 * (size_t)n_ : (size_t)(0.1 * rate_);
+                searched += skip / rate_;
                 continue;
             }
+            skip = 0;
+            searched = 0;
             if (!track(in, window, sp)) return;
             reacquired++;
             log("[sync] 同期が外れた → 捕捉からやり直す");
