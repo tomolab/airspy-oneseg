@@ -26,5 +26,5 @@
 <text x="438.0" y="292.0" font-size="13" fill="#cf222e" text-anchor="start">start of a symbol</text>
 <text x="510.0" y="190.0" font-size="13" fill="#57606a" text-anchor="start">The phase of P at the peak</text>
 <text x="510.0" y="210.0" font-size="13" fill="#57606a" text-anchor="start">gives the frequency offset</text>
-<text x="40.0" y="315.0" font-size="12" fill="#57606a" text-anchor="start">N = 1024 samples, G = 128 samples (the guard is drawn wider than it is)</text>
+<text x="40.0" y="315.0" font-size="12" fill="#57606a" text-anchor="start">N = 1008 samples, G = 126 samples after decimation by 6 (the guard is drawn wider than it is)</text>
 </svg>

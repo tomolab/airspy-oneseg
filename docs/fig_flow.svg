@@ -98,5 +98,5 @@
 <path d="M670.0 574.0L670.0 536.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
 <path d="M674.5 544.0L670.0 536.0L665.5 544.0" stroke="#1a7f37" stroke-width="1.8" fill="none"/>
 <rect x="70.0" y="578.0" width="740.0" height="40.0" rx="5" fill="#b35900" fill-opacity="0.12" stroke="none" stroke-width="1.5"/>
-<text x="440.0" y="603.0" font-size="14" fill="#1f2328" text-anchor="middle">電波の通り道: 雑音、反射波、周波数のずれ(手順 1 で必要な帯域だけを取り出す)</text>
+<text x="440.0" y="603.0" font-size="14" fill="#1f2328" text-anchor="middle">電波の通り道: 雑音、反射波、周波数のずれ</text>
 </svg>

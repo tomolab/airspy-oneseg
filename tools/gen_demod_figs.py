@@ -78,8 +78,8 @@ def flow(en):
     f.arrow(210, y - 18, 210, y + 20, BLUE)
     f.arrow(670, y + 20, 670, y - 18, GREEN)
     f.rect(70, y + 24, 740, 40, ORANGE, op=0.12, rx=5)
-    f.text(440, y + 49, "Radio channel: noise, echoes, frequency offset   (step 1 picks out the band)" if en
-           else "電波の通り道: 雑音、反射波、周波数のずれ(手順 1 で必要な帯域だけを取り出す)", 14, INK, "middle")
+    f.text(440, y + 49, "Radio channel: noise, echoes, frequency offset" if en
+           else "電波の通り道: 雑音、反射波、周波数のずれ", 14, INK, "middle")
     return f
 
 
@@ -111,8 +111,8 @@ def guard(en):
     for i, t in enumerate(("The phase of P at the peak", "gives the frequency offset") if en
                           else ("山の頂上での P の位相から、", "周波数のずれが分かる")):
         f.text(x0 + G + N + 80, 190 + 20 * i, t, 13, SUB)
-    f.text(40, 315, "N = 1024 samples, G = 128 samples (the guard is drawn wider than it is)" if en
-           else "N = 1024 サンプル、G = 128 サンプル(図ではガードを実際より長く描いています)", 12, SUB)
+    f.text(40, 315, "N = 1008 samples, G = 126 samples after decimation by 6 (the guard is drawn wider than it is)" if en
+           else "間引いたあとで N = 1008 サンプル、G = 126 サンプル(図ではガードを実際より長く描いています)", 12, SUB)
     return f
 
 
@@ -170,7 +170,7 @@ def soft(en):
             f.rect(cx - 125 + i * 5, y, 5.2, 16, BLUE if t < 0.5 else ORANGE, op=0.06 + 0.75 * abs(2 * t - 1))
         v = 0.06 if p == 0 else 0.42
         f.line(cx - 125 + 250 * v, y - 5, cx - 125 + 250 * v, y + 21, INK, 3)
-        for t, s in ((0, "0"), (0.5, "128"), (1, "255")):
+        for t, s in ((0, "+100"), (0.5, "0"), (1, "−100")):
             f.text(cx - 125 + 250 * t, y + 38, s, 12, SUB, "middle")
         f.text(cx, y + 62, ("almost certainly 0" if p == 0 else "perhaps 0, but not reliable") if en
                else ("ほぼ確かに 0" if p == 0 else "0 かもしれないが、当てにならない"), 14, col, "middle", True)

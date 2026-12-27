@@ -26,5 +26,5 @@
 <text x="438.0" y="292.0" font-size="13" fill="#cf222e" text-anchor="start">シンボルの先頭</text>
 <text x="510.0" y="190.0" font-size="13" fill="#57606a" text-anchor="start">山の頂上での P の位相から、</text>
 <text x="510.0" y="210.0" font-size="13" fill="#57606a" text-anchor="start">周波数のずれが分かる</text>
-<text x="40.0" y="315.0" font-size="12" fill="#57606a" text-anchor="start">N = 1024 サンプル、G = 128 サンプル(図ではガードを実際より長く描いています)</text>
+<text x="40.0" y="315.0" font-size="12" fill="#57606a" text-anchor="start">間引いたあとで N = 1008 サンプル、G = 126 サンプル(図ではガードを実際より長く描いています)</text>
 </svg>

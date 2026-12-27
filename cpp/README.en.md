@@ -1,31 +1,29 @@
-# C++ version (being tested)
+# Source code layout
 
 [日本語](README.md)
 
-This version is used in the same way as the Python version (`oneseg_record.py`) but does not need GNU Radio or gr-isdbt. It was tested by receiving 10 channels with an Airspy Mini: 16, 21–26 and 30 for 1 minute each, 32 (SNR about 8 dB) for 5 minutes, and 27 for 10 minutes. No packets were missing within any of the recordings. It uses about 6% of one core.
+See the [README](../README.en.md) for building and usage, and [Demodulation step by step](../docs/DEMODULATION.en.md) for the calculations. Messages and comments are in Japanese.
 
-- Needs only FFTW (single precision), libairspy and a C++17 compiler
-- Processing the same recording took about 1/4.5 of the Python version's CPU time (about 6 seconds for 120 seconds of signal on a Core i5-7500). Memory use is about 10 MB
-- Resynchronizes automatically when sync is lost
-- Supports the Airspy Mini and recorded files. Reading directly from an RTL-SDR is not supported yet (files recorded with `rtl_sdr` can be read with `--u8-file`)
+| File | Contents |
+|---|---|
+| `src/main.cpp` | Option parsing, overall assembly, the report at the end |
+| `src/input.hpp` | Sample input: the Airspy Mini and three kinds of files |
+| `src/ofdm.hpp` | Acquisition, tracking, channel estimation, TMCC, soft decision (`Receiver`) |
+| `src/fec.hpp` | From time deinterleaving to RS decoding (`Layer`, `Viterbi`, `ReedSolomon`) |
+| `src/tables.h` | TMCC and AC positions, frequency interleaving table |
+| `src/queue.hpp` | Queue that passes samples from the receiver thread to the computing thread |
 
-```bash
-cd cpp
-make                                  # without libairspy: make AIRSPY=0 (files only)
-make PREFIX="$CONDA_PREFIX"           # to use libraries in a conda environment
-./oneseg_rx --serial 0x0123456789abcdef --ch 27 --seconds 60 -o ch27.ts
-```
+All computation runs in the main thread. Only receiving samples from the device runs in libairspy's threads.
 
-To test, run `python3 tools/test_signals.py --cpp` in the parent folder (add `--all` for every combination). Messages and comments are in Japanese.
+## make settings
 
-## Differences from the Python version
+| Setting | Meaning |
+|---|---|
+| `PREFIX=/path` | Use `include` and `lib` under this path (a conda environment, for example) |
+| `AIRSPY=0` | Build without libairspy; only files can be processed |
+| `CXX=...` | Use another compiler |
+| `CXXFLAGS=...` | Change optimization and other flags (default `-O3 -march=native -ffast-math -Wall`) |
 
-There is no frequency conversion or resampling. The useful symbol is exactly 6048 samples long at 6 Msps real, so a 6048-point FFT is applied directly and only the central 432 carriers are used. Other inputs also give whole numbers.
+## Testing
 
-| Input | Sample rate | FFT size |
-|---|---|---|
-| Airspy Mini (real), 6 / 7 / 8 MHz channels | 6 Msps | 6048 / 5184 / 4536 |
-| RTL-SDR recording (complex) | 2.031746 Msps (6 MHz) | 2048 |
-| Complex float32 file | 3 Msps | 3024 |
-
-Everything else follows [Demodulation step by step](../docs/DEMODULATION.en.md). Timing and frequency are tracked with the phase of the pilots instead of the guard interval correlation.
+Run `python3 tools/test_signals.py` in the parent folder (`--all` for 160 combinations). After changing the program, also use recordings of real broadcasts to check that reception of weak signals has not become worse. [Easy mistakes](../docs/DEMODULATION.en.md#easy-mistakes) explains why.

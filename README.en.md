@@ -2,56 +2,60 @@
 
 [日本語](README.md)
 
-A tool that receives 1seg (ISDB-T partial reception, the mobile service of Japanese digital terrestrial TV) with an Airspy Mini and saves it as a transport stream (`.ts`) file.
+A tool that receives 1seg (ISDB-T partial reception, the mobile service of Japanese digital terrestrial TV) with an Airspy Mini and saves it as a transport stream (`.ts`) file. Written in C++.
 
-1seg occupies only the central ~430 kHz of a 6 MHz channel. This tool processes just that narrow band, so it needs far less CPU than demodulating the whole 6 MHz channel.
-
-- Low CPU load: 0.5–0.9 core measured on a Core i5-7500 (about 0.8 core on average in a 10-minute run). The load varies with the machine and its state at the time
-- Soft-decision error correction for better reception of weak signals ([how much better](docs/TECHNICAL.en.md#compared-with-hard-decision))
-- Reads the Airspy Mini directly through libairspy (no SoapySDR or gr-osmosdr)
-- Opens the Airspy by serial number. You can also list serial numbers that must never be opened, so an Airspy used by another application is not grabbed by mistake
+- **Light**: about 6% of one core and about 10 MB of memory, measured on a Core i5-7500
+- **Receives weak signals better**: uses soft-decision error correction ([how much better](docs/TECHNICAL.en.md#compared-with-hard-decision))
+- **Few requirements**: only the FFTW and libairspy libraries. GNU Radio is not used
+- **Does not open the wrong Airspy**: the device is opened by serial number, and you can list serial numbers that must never be opened
 
 Built with [Claude Code](https://claude.com/claude-code).
 
+## Two versions
+
+| Branch | Contents |
+|---|---|
+| `main` (this page) | C++ version |
+| [`python`](https://github.com/tomolab/airspy-oneseg/tree/python) | The earlier Python version, which uses GNU Radio and gr-isdbt. Only this version can receive directly from an RTL-SDR (experimental) |
+
+On December 27, 2026, `main` was changed from the Python version to the C++ version. If you were using `oneseg_record.py`, `git switch python` brings the earlier version back. The options of the C++ version are almost the same.
+
 ## How it works
 
-![Processing flow from the Airspy Mini to the TS file: the front end converts to 1.016 Msps, the OFDM receiver handles segment 0 only and detects the broadcast settings, and soft-decision Viterbi and RS decoding correct errors](docs/pipeline.en.svg)
+![Processing flow from the Airspy Mini to the TS file: the received samples go straight into an FFT, the central 432 carriers are taken, the channel is estimated and soft decisions are made, and Viterbi and RS decoding correct errors](docs/pipeline.en.svg)
 
-A full-band receiver runs an 8192-point FFT at 8.127 Msps. Keeping the carrier spacing (about 992 Hz) unchanged, this tool runs at 1/8 of that rate with a 1024-point FFT. 
+The receiver's samples go straight into an FFT, with no resampling and no filter, and only the carriers of the central segment are used.
 
 - [Demodulation step by step](docs/DEMODULATION.en.md): the calculations from radio signal to TS, with links to standards and papers
 - [Technical notes](docs/TECHNICAL.en.md): design reasons, ways to reduce the load, and measurements
+- [Source code layout](cpp/README.en.md)
 
 ## Requirements
 
 - Airspy Mini (Airspy R2 is untested) and a UHF antenna
 - Linux (tested on Ubuntu 20.04)
-- Python 3.10 or later, numpy
-- GNU Radio 3.10 with gr-fec (included in gnuradio-core on conda-forge)
-- gr-isdbt (only its RS decoder block is used). Tested with [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt) at commit 40a23e8; other versions have not been tried
-- libairspy 1.0.10 or later
+- A C++17 compiler (tested with g++ 11.5 and 15.3) and make
+- FFTW 3 (single precision, `fftw3f`)
+- libairspy (tested with 1.0.10)
+- Python 3 and numpy (only for the tests in `tools/`, not for reception)
 
-## Installation example (conda-forge)
+## Installation
 
-This installs everything inside a conda environment, leaving system packages untouched.
+This example uses conda-forge libraries and leaves system packages untouched.
 
 ```bash
 # Create the environment (assuming Miniforge or similar is installed)
-mamba create -n oneseg -c conda-forge python=3.12 gnuradio-core libairspy numpy \
-    cmake make cxx-compiler pkg-config pybind11 libboost-devel
+mamba create -n oneseg -c conda-forge cxx-compiler make fftw libairspy python numpy
 mamba activate oneseg
-
-# Build gr-isdbt and install it into the environment
-git clone https://github.com/Iwancof/gr-isdbt.git
-cd gr-isdbt && git checkout 40a23e8
-mkdir build && cd build
-cmake -DCMAKE_INSTALL_PREFIX="$CONDA_PREFIX" ..
-make -j"$(nproc)" && make install
-cd ../..
 
 git clone https://github.com/tomolab/airspy-oneseg.git
 cd airspy-oneseg
+make -C cpp PREFIX="$CONDA_PREFIX"
 ```
+
+This creates `cpp/oneseg_rx`. If the development files of FFTW and libairspy are installed on the system, `PREFIX` is not needed. Without libairspy, `make -C cpp AIRSPY=0` builds a program that processes files only.
+
+The build uses instructions specific to the CPU it runs on (`-march=native`), so rebuild it on each machine.
 
 Set up USB permissions (udev rules) as described in the libairspy documentation.
 
@@ -59,50 +63,61 @@ Set up USB permissions (udev rules) as described in the libairspy documentation.
 
 ```bash
 # Find the serial number with airspy_info or similar
-python3 oneseg_record.py --serial 0x0123456789abcdef --ch 27 --seconds 60 -o ch27.ts
+./cpp/oneseg_rx --serial 0x0123456789abcdef --ch 27 --seconds 60 -o ch27.ts
 
 # Without --seconds, it records until you press Ctrl-C
-python3 oneseg_record.py --serial 0x0123456789abcdef --ch 27 -o ch27.ts
+./cpp/oneseg_rx --serial 0x0123456789abcdef --ch 27 -o ch27.ts
 
 # Check the recorded TS (number of lost packets, continuity counter jumps, etc.)
 python3 tools/tscheck.py ch27.ts
 ```
 
-Main options:
-
 | Option | Meaning |
 |---|---|
-| `--serial` | Receiver serial number. Required for an Airspy, in hex (the `ONESEG_SERIAL` environment variable also works). Can be omitted if there is only one RTL-SDR |
+| `--serial` | Airspy serial number (hex, required). The `ONESEG_SERIAL` environment variable also works |
 | `--ch` / `--freq` | UHF channel (13–62 in Japan), or center frequency in Hz |
-| `--source` | Receiver: `airspy` (default) or `rtlsdr` |
+| `-o` / `--output` | Output TS file (required) |
 | `--region` | Channel numbering for `--ch`: `jp` (Japan, default) or `americas` (Latin America etc.; channel 14 is the same frequency as channel 13 in Japan) |
 | `--bandwidth` | Channel width: 6 / 7 / 8 MHz (default 6; use `--freq` for other than 6) |
 | `--gi` | Guard interval. Default `auto` (detected automatically) |
 | `--seconds` | Recording length. If omitted, records until SIGINT / SIGTERM |
 | `--lna` `--mix` `--vga` | Gains (default 10 / 10 / 8; AGC is not used) |
-| `--raw-file` | For testing: read a file of Airspy real int16 samples (6 Msps) |
-| `--iq-file` `--iq-rate` | For testing: read a complex float32 IQ file (channel center at 0 Hz) |
+| `--raw-file` | Read a file of Airspy real int16 samples (6 Msps) |
+| `--iq-file` `--iq-rate` | Read a complex float32 IQ file (channel center at 0 Hz, 3 Msps by default) |
+| `--u8-file` | Read a complex uint8 file (recorded by `rtl_sdr` with an RTL-SDR) |
 | `-q` | Do not print sync messages |
+
+`--ch` or `--freq` is needed for files too. It is used to work out the crystal error from the frequency offset.
 
 The channel center frequency is 473.142857 + (ch − 13) × 6 MHz (557.142857 MHz for channel 27).
 
 Program messages and code comments are in Japanese.
 
-### RTL-SDR (experimental)
+### What is printed at the end
 
-Inexpensive RTL2832U-based receivers (RTL-SDR) can be used instead of the Airspy Mini. librtlsdr is required (`rtl-sdr` on conda-forge).
-
-```bash
-python3 oneseg_record.py --source rtlsdr --ch 27 --seconds 60 -o ch27.ts
+```
+終了: 60.5 秒, CPU 3.5 秒, 3002 KB → ch22.ts, フレーム 258(同期語の誤り 0、同期の取り直し 0)
+パケット: 正常 16356(うち訂正 0)、直せず捨てた 0、SN 比 28.8 dB
 ```
 
-- With a single RTL-SDR, `--serial` is not needed. With two or more, give the serial number shown by `rtl_test` or similar
-- Gain is automatic. A value in dB can be given, for example `--rtl-gain 30`
-- The crystal error is measured from the broadcast at start-up and corrected automatically. It can also be set with `--ppm`
+The first line gives the elapsed time, CPU time, output size, number of frames, sync word errors and resynchronizations. The second gives the packets:
 
-**This has not been tested with real hardware yet**, only with computed signals and with a broadcast captured by an Airspy and converted to 8 bits. Reports of success or failure in Issues are welcome.
+- **直せず捨てた** (discarded): packets that error correction could not repair. 0 means nothing is missing
+- **うち訂正** (corrected): packets that had errors but were repaired. A large number means there is little margin left
+- **同期の取り直し** (resynchronizations, first line): how often sync was lost during reception and acquired again. Data are lost in between
 
-On Linux, the kernel's TV driver (dvb_usb_rtl28xxu) may claim the RTL-SDR first, so that it cannot be opened. In that case, disable the driver as described in the librtlsdr documentation.
+The last value is the SNR. If samples were dropped in libairspy or in this program, their number is shown as well.
+
+### Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `ONESEG_SERIAL` | Serial number used when `--serial` is omitted |
+| `ONESEG_PROTECT_SERIALS` | Serial numbers never to open (hex, comma-separated). List any Airspy used for something else |
+
+### Playback
+
+The saved file is a 1seg TS with H.264 video and HE-AAC audio. It plays in ffplay, VLC and similar players. ARIB captions are also included in the TS.
 
 ### Outside Japan (experimental)
 
@@ -110,48 +125,50 @@ Broadcasts that use ISDB-T mode 3 with partial reception (1seg), as in Japan, ar
 
 ```bash
 # Latin America and other 6 MHz regions where channel 14 is 470-476 MHz
-python3 oneseg_record.py --serial 0x0123456789abcdef --region americas --ch 27 -o out.ts
+./cpp/oneseg_rx --serial 0x0123456789abcdef --region americas --ch 27 -o out.ts
 
 # 8 MHz regions: give the center frequency in Hz
-python3 oneseg_record.py --serial 0x0123456789abcdef --bandwidth 8 --freq 586e6 -o out.ts
+./cpp/oneseg_rx --serial 0x0123456789abcdef --bandwidth 8 --freq 586e6 -o out.ts
 ```
 
-**This has not been tested with real broadcasts outside Japan**, only with computed test signals (see "Test results"). Actual frequencies depend on the country and station, so check local information. It does not work in DVB-T, ATSC or DTMB countries.
+**This has not been tested with real broadcasts outside Japan**, only with computed test signals (see "Test signals" below). Actual frequencies depend on the country and station, so check local information. It does not work in DVB-T, ATSC or DTMB countries.
 
 Reports from other countries, or information about short IQ files readable with `--iq-file`, are welcome.
 
-### Environment variables
+### RTL-SDR (experimental)
 
-| Variable | Meaning |
-|---|---|
-| `ONESEG_SERIAL` | Serial number used when `--serial` is omitted |
-| `ONESEG_PROTECT_SERIALS` | Serial numbers never to open (comma-separated). List any Airspy used for other recording |
-| `ONESEG_LIBAIRSPY` | Path to libairspy.so. If omitted, the standard locations are searched |
-| `ONESEG_RTL_SERIAL` | RTL-SDR serial number used when `--serial` is omitted |
-| `ONESEG_PROTECT_RTL_SERIALS` | RTL-SDR serial numbers never to open (comma-separated) |
-| `ONESEG_LIBRTLSDR` | Path to librtlsdr.so. If omitted, the standard locations are searched |
+The C++ version cannot open an RTL-SDR directly, but it can process a file recorded with `rtl_sdr`.
 
-### Playback
+```bash
+rtl_sdr -f 557142857 -s 2031746 -n 121904760 ch27.u8          # channel 27 for 60 seconds
+./cpp/oneseg_rx --ch 27 --u8-file ch27.u8 -o ch27.ts
+```
 
-The saved file is a 1seg TS with H.264 video and HE-AAC audio. It plays in ffplay, VLC and similar players. ARIB captions are also included in the TS.
+Use a sample rate of 2031746 sps for 6 MHz channels. To receive directly, use the [`python` branch](https://github.com/tomolab/airspy-oneseg/tree/python).
+
+**This has not been tested with a real RTL-SDR yet**, only with computed signals.
 
 ## Test results
 
-Reception environment: a location in Tokyo with Tokyo Skytree in direct view, using an Airspy Mini and a UHF antenna. Reception conditions there are good, so results may differ farther from the transmitter or without line of sight.
+Reception of real broadcasts with an Airspy Mini:
 
-| Test | Result |
-|---|---|
-| Channels 21–27 (1 minute each for 21–26, 10 minutes for 27) | No lost packets on all |
-| Channels 16 and 30 (weaker signals), 1 minute each | No lost packets on either |
-| Channel 32 (out-of-area station, very weak), 5 minutes | No lost packets. The earlier hard-decision version could hardly receive it at all |
+| Channel | Duration | Packets | Missing within the recording | SNR | Gains (LNA / MIX / VGA) |
+|---|---|---|---|---|---|
+| 21–26 | 1 min each | 16,349–16,402 | 0 on all | 29–33 dB | 10 / 10 / 8 |
+| 27 | 10 min | 165,759 | 0 | 36 dB | 10 / 10 / 8 |
+| 16 | 1 min | 16,402 | 0 | 24 dB | 12 / 12 / 9 |
+| 30 (out-of-area station) | 1 min | 16,356 | 0 | 22 dB | 14 / 14 / 11 |
+| 32 (out-of-area station, very weak) | 5 min | 82,793 | 0 (about 40% of packets needed correction) | 8 dB | 14 / 15 / 13 |
 
-Higher gains were used on channels 16, 30 and 32 (`--lna 14 --mix 15 --vga 13` on channel 32).
+"Missing within the recording" is the number `tools/tscheck.py` computes from the clock reference in the broadcast. The C++ version has not been run for longer than 10 minutes yet.
 
-The earlier hard-decision version went through longer tests, including 2 hours on channel 27 and 10 minutes on each of channels 21–27, with no lost packets. The current version has not been run for longer than 10 minutes. A 5-minute capture of channel 16 was processed with both versions, and the contents matched (the current version starts slightly earlier and ends slightly later).
+A 5-minute recording of channel 16 gave the same output with the C++ and Python versions.
+
+The location is in Tokyo with Tokyo Skytree in direct view. Reception conditions there are good, so results may differ farther from the transmitter or without line of sight.
+
+After these tests, only the handling of the end of a recording was corrected. Before, the program tried to decode a last packet that had only partly arrived, which could add 1 to the discarded count. The corrected version was checked with recorded data by varying the stopping time in 120 steps.
 
 ### Environment
-
-The results in the table were obtained in this environment.
 
 | Item | Details |
 |---|---|
@@ -159,43 +176,54 @@ The results in the table were obtained in this environment.
 | Connection | USB 2.0 (480 Mbps), not through a hub |
 | Antenna | UHF Yagi antenna on the roof, no booster. Its cable is combined with an FM antenna and shared with a second receiver and other equipment (the splitter arrangement and its loss are not known) |
 | Location | in Tokyo, with Tokyo Skytree in direct view |
-| Date | evening of December 26, 2026 |
+| Date | around noon on December 27, 2026 |
 | CPU | Intel Core i5-7500 (4 cores, 4 threads, up to 3.8 GHz, 6 MB L3), intel_pstate powersave governor |
 | Memory | 16 GB |
 | OS | Ubuntu 20.04.6 LTS, Linux 5.15.0-139-generic |
-| Software | from conda-forge: Python 3.12.16, numpy 2.5.5, GNU Radio 3.10.12.0 (gnuradio-core), volk 3.3.0, libairspy 1.0.10, libusb 1.0.30 |
-| gr-isdbt | [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt) at 40a23e8 |
+| Compiler | g++ 11.5.0 |
+| Libraries | from conda-forge: FFTW 3.3.11, libairspy 1.0.10, libusb 1.0.30 |
 
-To get the same versions, specify them in the installation example, as in `python=3.12.16 numpy=2.5.5 gnuradio-core=3.10.12.0 libairspy=1.0.10`. The commands used were:
+To get the same versions, specify them in the installation command, as in `fftw=3.3.11 libairspy=1.0.10 libusb=1.0.30`. The commands used were:
 
 ```bash
-python3 oneseg_record.py --serial <serial number> --ch 27 --seconds 600 -o ch27.ts                             # channels 21-27 (default gains)
-python3 oneseg_record.py --serial <serial number> --ch 16 --seconds 60 --lna 12 --mix 12 --vga 9 -o ch16.ts
-python3 oneseg_record.py --serial <serial number> --ch 30 --seconds 60 --lna 14 --mix 14 --vga 11 -o ch30.ts
-python3 oneseg_record.py --serial <serial number> --ch 32 --seconds 300 --lna 14 --mix 15 --vga 13 -o ch32.ts
-python3 tools/tscheck.py ch27.ts ch16.ts ch30.ts ch32.ts                                                   # count lost packets
+./cpp/oneseg_rx --serial <serial number> --ch 27 --seconds 600 -o ch27.ts                             # channels 21-27 (default gains)
+./cpp/oneseg_rx --serial <serial number> --ch 16 --seconds 60 --lna 12 --mix 12 --vga 9 -o ch16.ts
+./cpp/oneseg_rx --serial <serial number> --ch 30 --seconds 60 --lna 14 --mix 14 --vga 11 -o ch30.ts
+./cpp/oneseg_rx --serial <serial number> --ch 32 --seconds 300 --lna 14 --mix 15 --vga 13 -o ch32.ts
+python3 tools/tscheck.py ch27.ts ch16.ts ch30.ts ch32.ts                                              # count lost packets
 ```
 
 Good gains depend on the location and antenna.
+
+To try the same samples repeatedly, record them with `airspy_rx`, which comes with libairspy (12 MB per second).
+
+```bash
+airspy_rx -s 0x<serial number> -f 557.142857 -a 3000000 -t 3 -l 10 -m 10 -v 8 -n 60000000 -r ch27.raw   # 10 seconds
+./cpp/oneseg_rx --ch 27 --raw-file ch27.raw -o ch27.ts
+```
+
+`-t 3` selects the unconverted real samples. With `-p 1` they are transferred in packed form, but the file format is the same.
 
 ### Test signals
 
 A test computes signals with various broadcast settings and compares the received TS with the original byte by byte. It uses neither an Airspy nor radio waves.
 
 ```bash
-python3 tools/test_signals.py          # main combinations
-python3 tools/test_signals.py --all    # every guard interval x code rate x interleaving x modulation
+python3 tools/test_signals.py          # main combinations (30)
+python3 tools/test_signals.py --all    # every guard interval x code rate x interleaving x modulation (160)
 ```
+
+All of them matched. The edges at the start and end of the signal are not compared.
 
 The generator (tools/gen_test_signal.py) is written from the standard without using gr-isdbt's transmitter blocks. The alignment between packets and the start of a frame, however, was matched to real Japanese broadcasts, on the assumption that it is the same for other settings.
 
 ### CPU load
 
-CPU load depends on the processor and its clock speed at the time. The figures below were measured on a single machine and are only a guide. Small boards such as the Raspberry Pi have not been tested.
+Receiving channel 27 for 10 minutes used 34.8 seconds of CPU time, about 6% of one core. Processing the same recording takes about 1/4.5 of the CPU time of the Python version. This depends on the processor and its clock speed at the time, so take it only as a guide. Small boards such as the Raspberry Pi have not been tested.
 
-On a Core i5-7500 (power-saving governor, other work running), CPU use was 0.5–0.9 core in runs of 1 to 10 minutes, averaging 0.82 core over 10 minutes on channel 27. Processing the same capture takes about 20% more CPU time than with the earlier hard-decision version. Memory (RSS) was about 100 MB.
+### Counting lost packets
 
-gr-isdbt silently discards packets it cannot correct, without setting the TEI flag, so TEI says nothing about reception quality. `tools/tscheck.py` therefore computes the number of lost packets from the clock reference in the broadcast. This is only correct for the TS as received: if a service was extracted or null packets were removed, the removed packets are counted as lost too.
+Packets that cannot be corrected are discarded without setting the TEI flag, so TEI in the output says nothing about reception quality. `tools/tscheck.py` therefore computes the number of lost packets from the clock reference in the broadcast. This is only correct for the TS as received: if a service was extracted or null packets were removed, the removed packets are counted as lost too.
 
 ## Limitations
 
@@ -203,6 +231,7 @@ gr-isdbt silently discards packets it cannot correct, without setting the TEI fl
 - Only QPSK and 16QAM are supported for 1seg
 - If the broadcast settings change during reception, the tool only reports it and does not switch
 - The Airspy sample rate is fixed at 3 Msps (6 Msps real)
+- An RTL-SDR cannot be opened directly
 - Full-seg (the remaining 12 segments) is not handled
 
 ## Notes
@@ -220,10 +249,10 @@ Copyright (C) 2026 tomolab
 
 GPL v3 or later (GPL-3.0-or-later, same as gr-isdbt). See [LICENSE](LICENSE).
 
-- The function that generates the pilot values (`_pilot_values` in airspy_oneseg/oneseg_rx.py) is a Python port of gr-isdbt C++ code
-- gr-isdbt, GNU Radio and libairspy are not included in this repository. Install them separately under their own licenses
+- The function that generates the pilot values (`make_pilots` in cpp/src/ofdm.hpp) and the tables such as frequency interleaving (cpp/src/tables.h) are based on the gr-isdbt source code
+- FFTW and libairspy are not included in this repository. Install them separately under their own licenses
 
 ## Acknowledgments
 
-- [gr-isdbt](https://github.com/git-artes/gr-isdbt) (ARTES, Universidad de la República, Uruguay) and its forks [tildearrow/gr-isdbt](https://github.com/tildearrow/gr-isdbt) and [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt). Its RS decoder block is used for error correction. Earlier versions also used its Viterbi decoder and other blocks
+- [gr-isdbt](https://github.com/git-artes/gr-isdbt) (ARTES, Universidad de la República, Uruguay) and its forks [tildearrow/gr-isdbt](https://github.com/tildearrow/gr-isdbt) and [Iwancof/gr-isdbt](https://github.com/Iwancof/gr-isdbt). The Python version used its blocks directly, and the C++ version also draws on its source code
 - [Iwancof/HackRFOneSegTuner](https://github.com/Iwancof/HackRFOneSegTuner), a project that receives 1seg with a HackRF, was the starting point of this work (no code from it is included)

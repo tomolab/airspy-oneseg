@@ -10,7 +10,7 @@
   python3 tools/gen_test_signal.py --gi 1/16 --rate 1/2 --interleave 2 -o test.cf32
 
 gr-isdbt の送信ブロックは使わず、規格(ARIB STD-B31)の処理を numpy で書いている。
-周波数インターリーブの並べ替えの表だけは、受信側と同じファイルを使う。
+周波数インターリーブの並べ替えの表(freq_deint_perm_seg0.npy)は、gr-isdbt から取り出して規格書と照らし合わせたもの。
 セグメント 0 の両側には、隣のセグメントの代わりに乱数で変調したキャリアを置く。
 """
 import argparse
@@ -19,9 +19,6 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "airspy_oneseg"))
-from tmcc import tmcc_parity
-
 NC = 432                                   # 1 セグメントのキャリア数(モード 3)
 TMCC_C = [101, 131, 286, 349]
 AC_C = [7, 89, 206, 209, 226, 244, 377, 407]
@@ -29,7 +26,9 @@ RATES = ["1/2", "2/3", "3/4", "5/6", "7/8"]
 PUNCT = [("1", "1"), ("10", "11"), ("101", "110"), ("10101", "11010"), ("1000101", "1111010")]
 TSP_QPSK = [48, 64, 72, 80, 84]            # 1 フレームの TSP 数(QPSK。16QAM は 2 倍)
 SYNC = [int(c) for c in "0011010111101110"]
-FFT = 4096                                 # 受信側(1024)の 4 倍のレートで作る
+FFT = 4096                                 # 全帯域(8192 点)の半分のレートで作る
+# TMCC の差集合巡回符号 (273,191) を短縮した (184,102) の生成多項式
+TMCC_G = sum(1 << e for e in (82, 77, 76, 71, 67, 66, 56, 52, 48, 40, 36, 34, 24, 22, 18, 10, 4, 0))
 
 
 def rs_encode(p):
@@ -116,6 +115,16 @@ def channel_code(ts, nf, rate, nb):
     return z.reshape(nf * 204, 384)
 
 
+def tmcc_parity(info):
+    """情報 102 ビット → パリティ 82 ビット"""
+    r = 0
+    for b in list(info) + [0] * 82:
+        r = (r << 1) | b
+        if r >> 82:
+            r ^= TMCC_G
+    return [(r >> (81 - i)) & 1 for i in range(82)]
+
+
 def tmcc_word(frame, mod, rate, il):
     def f(v, n):
         return [(v >> (n - 1 - i)) & 1 for i in range(n)]
@@ -167,7 +176,7 @@ def main():
     I = a.interleave
     z = delay(z, {0: 0, 1: 109, 2: 14, 4: 28}[I])
     z = np.stack([delay(z[:, i], I * ((5 * i) % 96)) for i in range(384)], 1)
-    perm = np.load(os.path.join(HERE, "..", "airspy_oneseg", "freq_deint_perm_seg0.npy"))
+    perm = np.load(os.path.join(HERE, "freq_deint_perm_seg0.npy"))
     y = np.empty_like(z)
     y[:, perm] = z
 

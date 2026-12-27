@@ -256,7 +256,7 @@ private:
         if (count_++ < fill_) return;
         int e = rs_.decode(d);
         if (e < 0) {
-            bad++;                                                 // 直せなかったパケットは捨てる(Python 版と同じ)
+            bad++;                                                 // 直せなかったパケットは捨てる
             return;
         }
         ok++;

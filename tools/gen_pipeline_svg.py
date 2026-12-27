@@ -12,22 +12,18 @@ W, X, PW = 880, 30, 820
 FONT = "'Hiragino Sans','Noto Sans CJK JP','Noto Sans JP','Yu Gothic',Meiryo,'Segoe UI',Helvetica,Arial,sans-serif"
 # (見出し, 補足, 色, [処理の箱(改行は |)], 次へ渡すデータ)
 JA = ("Airspy Mini から TS までの処理の流れ", [
-    ("Airspy Mini", "libairspy から直接読む", "#5b6472", [], "実数 int16、6 Msps"),
-    ("前段", "GNU Radio。狭い帯域だけを取り出す(数値は 6MHz 幅の場合)", "#1f6feb",
-     ["fs/4 ずらす", "1/3 に間引く|(2 Msps)", "32/63 に変換|(1.016 Msps)"], "複素、1.016 Msps"),
-    ("OFDM 受信", "numpy。セグメント 0 だけを処理。放送の設定は自動で判別", "#b35900",
-     ["同期|(GI を判別)", "1024 点 FFT", "TMCC で|設定を判別", "チャネル|推定", "軟判定", "デインター|リーブ"], "ビットごとの確からしさ"),
-    ("誤り訂正", "ビタビは GNU Radio、RS は gr-isdbt、ほかは numpy", "#1a7f37",
-     ["ビットデイン|ターリーブ", "ビタビ復号|(軟判定)", "バイトデイン|ターリーブ", "エネルギー|逆拡散", "RS 復号"], "188 バイトのパケット"),
+    ("Airspy Mini", "libairspy から、変換前のサンプルを直接受け取る", "#5b6472", [], "実数、6 Msps"),
+    ("OFDM 復調", "中央の 1 セグメントだけを処理。放送の設定は自動で判別(数値は 6MHz 幅の場合)", "#b35900",
+     ["周波数を|合わせる", "6048 点|FFT", "中央の 432 本|を取り出す", "TMCC で|設定を判別", "伝送路の推定|ずれの追従", "軟判定"], "ビットごとの確からしさ"),
+    ("誤り訂正", "並べ替えを戻しながら、2 段階で誤りを直す", "#1a7f37",
+     ["時間・ビット|デインターリーブ", "ビタビ復号|(軟判定)", "バイト|デインターリーブ", "エネルギー|逆拡散", "RS 復号"], "188 バイトのパケット"),
     ("TS ファイル", "映像 H.264、音声 HE-AAC、字幕", "#5b6472", [], None)])
 EN = ("Processing flow from the Airspy Mini to the TS file", [
-    ("Airspy Mini", "read directly through libairspy", "#5b6472", [], "real int16, 6 Msps"),
-    ("Front end", "GNU Radio: extracts only the narrow band (figures for 6 MHz channels)", "#1f6feb",
-     ["Shift by fs/4", "Decimate by 3|(2 Msps)", "Resample 32/63|(1.016 Msps)"], "complex, 1.016 Msps"),
-    ("OFDM receiver", "numpy: segment 0 only, broadcast settings detected automatically", "#b35900",
-     ["Sync|(detects GI)", "1024-point|FFT", "TMCC|(settings)", "Channel|estimation", "Soft|decision", "Deinterleaver"], "soft bits (certainty of each bit)"),
-    ("Error correction", "Viterbi: GNU Radio, RS: gr-isdbt, the rest: numpy", "#1a7f37",
-     ["Bit|deinterleaver", "Viterbi|(soft)", "Byte|deinterleaver", "Energy|descrambler", "RS decoder"], "188-byte packets"),
+    ("Airspy Mini", "unconverted samples straight from libairspy", "#5b6472", [], "real, 6 Msps"),
+    ("OFDM demodulation", "central segment only; settings detected automatically (6 MHz channel)", "#b35900",
+     ["Correct|frequency", "6048-point|FFT", "Take central|432 carriers", "TMCC|(settings)", "Channel est.|and tracking", "Soft|decision"], "certainty of each bit"),
+    ("Error correction", "undoes the interleaving and corrects errors in two stages", "#1a7f37",
+     ["Time and bit|deinterleaver", "Viterbi|(soft)", "Byte|deinterleaver", "Energy|descrambler", "RS decoder"], "188-byte packets"),
     ("TS file", "H.264 video, HE-AAC audio, captions", "#5b6472", [], None)])
 
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 tomolab
-// ワンセグ(ISDB-T 部分受信)を受信して TS に保存する。Python 版(oneseg_record.py)と同じ使い方の C++ 版。
+// ワンセグ(ISDB-T 部分受信)を受信して TS に保存する。
 //   受信機またはファイル → OFDM 復調・軟判定 → 誤り訂正 → TS
 #include <chrono>
 #include <csignal>
