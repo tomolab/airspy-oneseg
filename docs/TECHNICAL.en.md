@@ -41,6 +41,8 @@ libairspy's IQ output does DC removal, an fs/4 shift and a half-band filter in f
 
 Samples arrive in libairspy's thread and are passed to the main thread through a queue, so reception does not stop when computation falls behind. Samples that do not fit in the queue are discarded, and their number is shown at the end.
 
+When the Airspy is unplugged, nothing is reported to the queue; data simply stop arriving. The main thread therefore waits in steps of 0.5 seconds, checking each time for Ctrl-C and `airspy_is_streaming()`. If streaming has stopped, or no data arrive for 5 seconds, it ends with an error.
+
 ## Acquisition and tracking
 
 - **Acquisition** is done once at the start. The guard interval correlation is accumulated over 24 symbols
