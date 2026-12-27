@@ -114,6 +114,9 @@ class AirspyRaw:
     def read(self, timeout=1.0):
         return self.q.get(timeout=timeout)
 
+    def is_streaming(self):
+        return self.L.airspy_is_streaming(self.dev) == 1      # AIRSPY_TRUE
+
     def stop(self):
         if self.streaming:
             self.L.airspy_stop_rx(self.dev)

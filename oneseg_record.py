@@ -201,14 +201,22 @@ class AirspyRawSource(gr.sync_block):
         self.dev = dev
         self.left = np.zeros(0, np.int16)
         self.skip = skip     # 受信開始直後は出力が落ち着かないので捨てる(弱い局で同期を誤る)
+        self.empty = 0       # 続けてデータが来なかった回数
+        self.lost = False
 
     def work(self, input_items, output_items):
         out = output_items[0]
         while len(self.left) == 0:
             try:
                 self.left = self.dev.read(timeout=0.5)
-            except Exception:
-                return 0
+            except queue.Empty:
+                # Airspy が抜けると、何の知らせもなくデータが来なくなる
+                self.empty += 1
+                if self.empty < 10 and self.dev.is_streaming():
+                    return 0
+                self.lost = not stopping
+                return -1                # 終わりにする
+            self.empty = 0
             if self.skip > 0:
                 k = min(self.skip, len(self.left))
                 self.skip -= k
@@ -414,11 +422,14 @@ finally:
 wall = time.time() - t0
 r1 = resource.getrusage(resource.RUSAGE_SELF)
 cpu = (r1.ru_utime - r0.ru_utime) + (r1.ru_stime - r0.ru_stime)
+lost = dev is not None and a.source == "airspy" and src.lost
 if error:
     sys.exit(f"受信できません: {error}({rx.params})")
 sz = os.path.getsize(a.output) if backend else 0
 st = rx.rx.stats
 print(f"終了: {wall:.1f} 秒, CPU {cpu:.1f} 秒, {sz/1024:.0f} KB → {a.output}, "
       f"フレーム {st['frames']}(ずれ {st['frame_miss']})", file=sys.stderr)
+if lost:
+    sys.exit("Airspy からデータが来なくなりました(抜けていないか確かめてください)")
 if st["frames"] == 0:
     sys.exit("ワンセグの信号に同期できませんでした")

@@ -77,6 +77,8 @@ class Acquisition:
         self.gi_n = None          # 見つかったガードインターバル(1/n の n)
         self.win = None           # 次の FFT 窓の先頭(絶対サンプル番号)
         self.sp_phase = 0
+        self.skip = 0             # 次に調べる前に読み飛ばすサンプル数
+        self.searched = 0         # 信号が見つからないまま進んだサンプル数
 
     def _shift(self, d):
         """buf の周波数を d ずらす(最後のサンプルの次で位相 0。あとに続く入力とつながる)"""
@@ -99,7 +101,11 @@ class Acquisition:
         """True: 捕捉できた、False: 信号が見つからず先へ進めた、None: データが足りない"""
         K = 16
         nmax = NFFT + max(GI_ALL[n] for n in self.gis)
-        if len(self.buf) < (K + 9) * nmax:
+        k = min(self.skip, len(self.buf))
+        self.buf = self.buf[k:]
+        self.buf_start += k
+        self.skip -= k
+        if self.skip or len(self.buf) < (K + 9) * nmax:
             return None
         best = None
         for gn in self.gis:
@@ -118,9 +124,9 @@ class Acquisition:
         GI = GI_ALL[gn]
         NSYM = NFFT + GI
         if metric < 0.3:
-            # 信号なし。少し進めてやり直し
-            self.buf = self.buf[NSYM * 4:]
-            self.buf_start += NSYM * 4
+            # 信号なし。少し進めてやり直す。約 2 秒続いたら、負荷を下げるため約 0.1 秒おきに調べる
+            self.skip = NSYM * 4 if self.searched < 2000 * NFFT else 100 * NFFT
+            self.searched += self.skip
             return False
         self._shift(frac / NFFT)
         # 整数周波数ずれと SP の位相を探す

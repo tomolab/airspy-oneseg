@@ -86,6 +86,8 @@ Main options:
 | `--iq-file` `--iq-rate` | For testing: read a complex float32 IQ file (channel center at 0 Hz) |
 | `-q` | Do not print sync messages |
 
+If data stop arriving during reception, for example because the Airspy was unplugged, the program waits about 5 to 8 seconds, prints an error and ends with exit code 1. What was received until then is kept. This was checked by simulating the loss of data; actually pulling the USB plug has not been tested.
+
 The channel center frequency is 473.142857 + (ch − 13) × 6 MHz (557.142857 MHz for channel 27).
 
 Program messages and code comments are in Japanese.
@@ -196,6 +198,8 @@ The generator (tools/gen_test_signal.py) is written from the standard without us
 CPU load depends on the processor and its clock speed at the time. The figures below were measured on a single machine and are only a guide. Small boards such as the Raspberry Pi have not been tested.
 
 On a Core i5-7500 (power-saving governor, other work running), CPU use was 0.5–0.9 core in runs of 1 to 10 minutes, averaging 0.82 core over 10 minutes on channel 27. Processing the same capture takes about 20% more CPU time than with the earlier hard-decision version. Memory (RSS) was about 100 MB.
+
+On a channel without a signal the program searches continuously for about the first 2 seconds, then about every 0.1 seconds. With a file of noise processed at real-time speed, CPU use fell from 0.46 core, when it searched continuously, to 0.30 core (0.32 core for normal reception under the same conditions). Most of the rest goes into receiving the samples and narrowing the band.
 
 gr-isdbt silently discards packets it cannot correct, without setting the TEI flag, so TEI says nothing about reception quality. `tools/tscheck.py` therefore computes the number of lost packets from the clock reference in the broadcast. This is only correct for the TS as received: if a service was extracted or null packets were removed, the removed packets are counted as lost too.
 
