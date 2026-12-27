@@ -2,7 +2,7 @@
 
 [日本語](README.md)
 
-This version is used in the same way as the Python version (`oneseg_record.py`) but does not need GNU Radio or gr-isdbt. It has not been tested with a receiver yet, only with recorded data and test signals.
+This version is used in the same way as the Python version (`oneseg_record.py`) but does not need GNU Radio or gr-isdbt. It was tested by receiving 10 channels with an Airspy Mini: 16, 21–26 and 30 for 1 minute each, 32 (SNR about 8 dB) for 5 minutes, and 27 for 10 minutes. No packets were missing within any of the recordings. It uses about 6% of one core.
 
 - Needs only FFTW (single precision), libairspy and a C++17 compiler
 - Processing the same recording took about 1/4.5 of the Python version's CPU time (about 6 seconds for 120 seconds of signal on a Core i5-7500). Memory use is about 10 MB

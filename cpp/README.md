@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-Python 版(`oneseg_record.py`)と同じ使い方で、GNU Radio と gr-isdbt を使わずに動く版です。まだ受信機での動作は確かめておらず、記録したデータと試験信号だけで試しています。
+Python 版(`oneseg_record.py`)と同じ使い方で、GNU Radio と gr-isdbt を使わずに動く版です。Airspy Mini で 10 局を受信して確かめました(16・21〜26・30 ch を 1 分ずつ、SN 比 約 8 dB の 32 ch を 5 分、27 ch を 10 分)。どの局も、途中で欠けたパケットは 0 でした。CPU の計算量は 1 コアの約 6% です。
 
 - 必要なのは FFTW(単精度)と libairspy、C++17 のコンパイラだけです
 - 同じ記録データの処理にかかる CPU 時間は、Python 版の約 1/4.5 でした(Core i5-7500 で、120 秒ぶんを約 6 秒)。メモリは約 10 MB です

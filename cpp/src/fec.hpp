@@ -179,8 +179,9 @@ public:
         }
     }
 
-    // 最後に、窓に満たない残りを「不明」で埋めて出し切る
+    // 最後に、窓に満たない残りを「不明」で埋めて出し切る。埋めた部分にかかるパケットは作らない
     void finish() {
+        rest_ = (long)(window_.size() - used_) / 2 - Viterbi::OVERLAP;
         window_.resize(window_.size() + 2 * (Viterbi::KEEP + Viterbi::OVERLAP), 0);
         decode();
     }
@@ -234,6 +235,7 @@ private:
     }
     void collect_bytes() {
         for (size_t i = 0; i < bits_.size(); i += 8) {
+            if (rest_ >= 0 && (rest_ -= 8) < 0) { rest_ = 0; return; }
             int v = 0;
             for (int k = 0; k < 8; k++) v = v << 1 | bits_[i + k];
             packet_[nbyte_] = v;
@@ -276,4 +278,5 @@ private:
     std::vector<uint8_t> bits_, past_, prbs_;
     uint8_t packet_[204];
     int nbyte_ = 0;
+    long rest_ = -1;                                               // 終わるときの、本物のデータの残り [ビット]。-1 なら途中
 };
