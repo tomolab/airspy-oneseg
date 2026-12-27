@@ -1,4 +1,6 @@
-# airspy-oneseg
+# airspy-oneseg (Python version)
+
+> **This is the earlier Python version.** The current one is the [C++ version (`main` branch)](https://github.com/tomolab/airspy-oneseg), which does not need GNU Radio and uses far less CPU. Use this Python version to receive directly from an RTL-SDR (experimental).
 
 [日本語](README.md)
 
@@ -49,7 +51,7 @@ cmake -DCMAKE_INSTALL_PREFIX="$CONDA_PREFIX" ..
 make -j"$(nproc)" && make install
 cd ../..
 
-git clone https://github.com/tomolab/airspy-oneseg.git
+git clone -b python https://github.com/tomolab/airspy-oneseg.git
 cd airspy-oneseg
 ```
 

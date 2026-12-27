@@ -1,4 +1,6 @@
-# airspy-oneseg
+# airspy-oneseg(Python 版)
+
+> **これは以前の Python 版です。** 今の版は、GNU Radio が要らず CPU の負荷も小さい [C++ 版(`main` ブランチ)](https://github.com/tomolab/airspy-oneseg)です。RTL-SDR から直接受信する(試験的)ときは、この Python 版を使ってください。
 
 Airspy Mini で日本の地上デジタル放送のワンセグ(ISDB-T 部分受信)を受信し、TS ファイルに保存するツールです。
 
@@ -49,7 +51,7 @@ cmake -DCMAKE_INSTALL_PREFIX="$CONDA_PREFIX" ..
 make -j"$(nproc)" && make install
 cd ../..
 
-git clone https://github.com/tomolab/airspy-oneseg.git
+git clone -b python https://github.com/tomolab/airspy-oneseg.git
 cd airspy-oneseg
 ```
 
