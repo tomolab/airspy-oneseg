@@ -4,7 +4,7 @@
 
 A tool that receives 1seg (ISDB-T partial reception, the mobile service of Japanese digital terrestrial TV) with an Airspy Mini and saves it as a transport stream (`.ts`) file. Written in C++.
 
-- **Light**: about 6% of one core and about 10 MB of memory, measured on a Core i5-7500
+- **Light**: about 6–18% of one core (depending on clock speed and other conditions) and about 10 MB of memory, measured on a Core i5-7500
 - **Receives weak signals better**: uses soft-decision error correction ([how much better](docs/TECHNICAL.en.md#compared-with-hard-decision))
 - **Few requirements**: only the FFTW and libairspy libraries. GNU Radio is not used
 - **Does not open the wrong Airspy**: the device is opened by serial number, and you can list serial numbers that must never be opened
@@ -162,7 +162,9 @@ Reception of real broadcasts with an Airspy Mini:
 | 30 (out-of-area station) | 1 min | 16,356 | 0 | 22 dB | 14 / 14 / 11 |
 | 32 (out-of-area station, very weak) | 5 min | 82,793 | 0 (about 40% of packets needed correction) | 8 dB | 14 / 15 / 13 |
 
-"Missing within the recording" is the number `tools/tscheck.py` computes from the clock reference in the broadcast. The C++ version has not been run for longer than 10 minutes yet.
+"Missing within the recording" is the number `tools/tscheck.py` computes from the clock reference in the broadcast.
+
+Channel 27 was also received for 81 minutes without a break: out of 1.35 million packets, none were discarded as uncorrectable, and there were no resynchronizations. For this test the losses were checked with the receiver's own counts. The SNR shown at the end was 24 dB, lower than in the 10-minute run. The displayed value is the one just before the end, and the reason it was lower is not known. Runs longer than 81 minutes have not been tested.
 
 A 5-minute recording of channel 16 gave the same output with the C++ and Python versions.
 
@@ -221,9 +223,9 @@ The generator (tools/gen_test_signal.py) is written from the standard without us
 
 ### CPU load
 
-Receiving channel 27 for 10 minutes used 34.8 seconds of CPU time, about 6% of one core. Processing the same recording takes about 1/4.5 of the CPU time of the Python version. This depends on the processor and its clock speed at the time, so take it only as a guide. Small boards such as the Raspberry Pi have not been tested.
+Receiving channel 27 for 10 minutes used 34.8 seconds of CPU time, about 6% of one core. Processing the same recording takes about 1/4.5 of the CPU time of the Python version. The 81-minute run used 862 seconds, about 18%. When the CPU is mostly idle and its clock drops, the same work takes a larger share, so the difference is probably mainly due to clock speed (the clock was not measured during reception). The load also depends on the processor, so take it only as a guide. Small boards such as the Raspberry Pi have not been tested.
 
-On a channel without a signal the program searches continuously for the first 2 seconds, using about 60% of one core. After that it searches every 0.1 seconds, and the load falls to about 2% (measured with a file of noise).
+On a channel without a signal the program searches continuously for the first 2 seconds, using about 60% of one core. After that it searches every 0.1 seconds, and the load falls to about 2% when measured with a file of noise. Receiving the empty channel 40 with the Airspy for 30 seconds averaged about 13%, including the first 2 seconds.
 
 ### Counting lost packets
 
